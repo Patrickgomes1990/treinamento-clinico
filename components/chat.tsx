@@ -1,78 +1,214 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { mockTutor } from "@/lib/tutor/mock-tutor";
-import type { Message, TutorProvider } from "@/lib/tutor/types";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { abrirModulo, enviarProva, perguntarAoMaterial } from "@/lib/training/actions";
+import type { ItemTrilha, ModuloPublico, Resultado } from "@/lib/training/types";
 
-// Para trocar pela IA real no futuro, basta apontar para outro provider aqui.
-const tutor: TutorProvider = mockTutor;
+type Item =
+  | { id: string; tipo: "tutor"; titulo?: string; texto: string }
+  | { id: string; tipo: "aluno"; texto: string }
+  | { id: string; tipo: "resultado"; resultado: Resultado };
 
+// Em que ponto da conversa o aluno está. Define quais botões aparecem.
+type Etapa =
+  | { nome: "falando" } // tutora escrevendo: nada para clicar
+  | { nome: "convite"; moduloId: string; ordem: number }
+  | { nome: "aula"; modulo: ModuloPublico; proxima: number }
+  | { nome: "pre-prova"; modulo: ModuloPublico }
+  | { nome: "prova"; modulo: ModuloPublico; q: number; respostas: number[] }
+  | { nome: "pos-prova"; modulo: ModuloPublico; resultado: Resultado; proximo: ItemTrilha | null }
+  | { nome: "livre" }; // trilha concluída ou erro: só perguntas ao material
+
+const LETRAS = "ABCDEFGH";
+const pausa = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 let contador = 0;
-const novoId = () => `m${Date.now()}-${contador++}`;
+const novoId = () => `i${Date.now()}-${contador++}`;
 
-export default function Chat() {
-  const [messages, setMessages] = useState<Message[]>([]);
+export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInicial: ItemTrilha[] }) {
+  const [itens, setItens] = useState<Item[]>([]);
+  const [etapa, setEtapa] = useState<Etapa>({ nome: "falando" });
   const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
   const [micOn, setMicOn] = useState(false);
 
-  const fimRef = useRef<HTMLDivElement>(null);
-  const arquivoRef = useRef<HTMLInputElement>(null);
+  const trilha = useRef<ItemTrilha[]>(trilhaInicial);
+  const execucao = useRef(0); // muda ao reiniciar: interrompe falas em andamento
   const iniciou = useRef(false);
-  const execucao = useRef(0);
+  const fimRef = useRef<HTMLDivElement>(null);
 
-  async function perguntar(historico: Message[]) {
-    const id = ++execucao.current;
-    const respostaId = novoId();
-    let texto = "";
-
-    setBusy(true);
-    setMessages([...historico, { id: respostaId, role: "tutor", text: "" }]);
-
-    for await (const trecho of tutor.reply(historico)) {
-      if (execucao.current !== id) return; // conversa foi reiniciada
-      texto += trecho;
-      setMessages([...historico, { id: respostaId, role: "tutor", text: texto }]);
+  // Escreve a fala da tutora palavra por palavra. Devolve false se a conversa foi reiniciada.
+  async function falar(texto: string, exec: number, titulo?: string): Promise<boolean> {
+    const id = novoId();
+    setItens((p) => [...p, { id, tipo: "tutor", titulo, texto: "" }]);
+    let acumulado = "";
+    for (const parte of texto.split(/(\s+)/)) {
+      if (execucao.current !== exec) return false;
+      acumulado += parte;
+      const atual = acumulado;
+      setItens((p) => p.map((it) => (it.id === id && it.tipo === "tutor" ? { ...it, texto: atual } : it)));
+      if (parte.trim()) await pausa(12);
     }
-    if (execucao.current === id) setBusy(false);
+    return true;
   }
 
-  // A conversa começa sozinha: a tutora se apresenta
+  async function iniciar() {
+    const exec = ++execucao.current;
+    setItens([]);
+    setEtapa({ nome: "falando" });
+
+    const t = trilha.current;
+    const primeiroNome = nome.split(" ")[0];
+    const aprovados = t.filter((x) => x.status === "aprovado").length;
+    const atual = t.find((x) => x.status === "disponivel");
+
+    const saudacao = `Olá, ${primeiroNome}! Eu sou a Clara, sua tutora de pesquisa clínica. Vou te guiar pela trilha, do conteúdo mais básico ao mais avançado, no seu ritmo.`;
+    if (!(await falar(saudacao, exec))) return;
+
+    if (!atual) {
+      const fim = `Você já concluiu os ${t.length} módulos da trilha. Parabéns! Se quiser rever algum assunto, é só perguntar aqui no chat.`;
+      if (await falar(fim, exec)) setEtapa({ nome: "livre" });
+      return;
+    }
+
+    const resumo = aprovados === 0 ? `A trilha tem ${t.length} módulos.` : `Você já concluiu ${aprovados} de ${t.length} módulos.`;
+    const proximo = `${resumo} Agora vamos ao Módulo ${atual.ordem}: ${atual.titulo} (nível ${atual.nivel.toLowerCase()}, cerca de ${atual.duracaoMin} minutos).`;
+    if (await falar(proximo, exec)) setEtapa({ nome: "convite", moduloId: atual.id, ordem: atual.ordem });
+  }
+
+  async function comecar(moduloId: string) {
+    const exec = execucao.current;
+    setEtapa({ nome: "falando" });
+
+    let modulo: ModuloPublico | null = null;
+    try {
+      modulo = await abrirModulo(moduloId);
+    } catch {
+      modulo = null;
+    }
+    if (execucao.current !== exec) return;
+    if (!modulo) {
+      if (await falar("Não consegui abrir este módulo agora. Use o botão azul para reiniciar a conversa e tente de novo.", exec)) {
+        setEtapa({ nome: "livre" });
+      }
+      return;
+    }
+
+    const partes = [
+      modulo.status === "RASCUNHO" ? "Aviso: este conteúdo é um rascunho de exemplo e ainda não foi revisado por um especialista." : "",
+      `Ao final deste módulo você será capaz de:\n${modulo.objetivos.map((o) => `• ${o}`).join("\n")}`,
+    ].filter(Boolean);
+    if (!(await falar(partes.join("\n\n"), exec, `Módulo ${modulo.ordem}: ${modulo.titulo}`))) return;
+    await tocarAula(modulo, 0, exec);
+  }
+
+  async function tocarAula(modulo: ModuloPublico, i: number, exec: number) {
+    setEtapa({ nome: "falando" });
+    const secao = modulo.secoes[i];
+    if (!(await falar(secao.texto, exec, secao.titulo))) return;
+    if (i + 1 < modulo.secoes.length) setEtapa({ nome: "aula", modulo, proxima: i + 1 });
+    else setEtapa({ nome: "pre-prova", modulo });
+  }
+
+  async function iniciarProva(modulo: ModuloPublico) {
+    const exec = execucao.current;
+    setEtapa({ nome: "falando" });
+    const aviso = `Agora a avaliação: ${modulo.questoes.length} questões de múltipla escolha. Para ser aprovado você precisa de nota mínima de ${modulo.notaMinima}%. Pode refazer quantas vezes precisar, e cada tentativa fica registrada. Durante a prova eu não respondo dúvidas sobre o conteúdo.`;
+    if (!(await falar(aviso, exec))) return;
+    await fazerQuestao(modulo, 0, [], exec);
+  }
+
+  async function fazerQuestao(modulo: ModuloPublico, q: number, respostas: number[], exec: number) {
+    setEtapa({ nome: "falando" });
+    const questao = modulo.questoes[q];
+    const titulo = `Questão ${q + 1} de ${modulo.questoes.length}`;
+    if (await falar(questao.enunciado, exec, titulo)) setEtapa({ nome: "prova", modulo, q, respostas });
+  }
+
+  async function responder(opcao: number) {
+    if (etapa.nome !== "prova") return;
+    const { modulo, q, respostas } = etapa;
+    const exec = execucao.current;
+    const novas = [...respostas, opcao];
+
+    setItens((p) => [...p, { id: novoId(), tipo: "aluno", texto: `${LETRAS[opcao]}) ${modulo.questoes[q].opcoes[opcao]}` }]);
+
+    if (q + 1 < modulo.questoes.length) {
+      await fazerQuestao(modulo, q + 1, novas, exec);
+      return;
+    }
+
+    setEtapa({ nome: "falando" });
+    let r: Awaited<ReturnType<typeof enviarProva>>;
+    try {
+      r = await enviarProva(modulo.id, novas);
+    } catch {
+      r = { ok: false, erro: "Não consegui enviar suas respostas agora. Use o botão azul para reiniciar e tente de novo." };
+    }
+    if (execucao.current !== exec) return;
+    if (!r.ok) {
+      if (await falar(r.erro, exec)) setEtapa({ nome: "livre" });
+      return;
+    }
+
+    trilha.current = r.trilha;
+    const res = r.resultado;
+    setItens((p) => [...p, { id: novoId(), tipo: "resultado", resultado: res }]);
+
+    const mensagem = res.aprovado
+      ? `Parabéns! Você acertou ${res.acertos} de ${res.total} (${res.nota}%) e foi aprovado no Módulo ${modulo.ordem}.`
+      : `Você acertou ${res.acertos} de ${res.total} (${res.nota}%), e a nota mínima é ${res.notaMinima}%. Leia as explicações acima com calma. Você pode rever a aula ou refazer a avaliação quando quiser.`;
+    if (!(await falar(mensagem, exec))) return;
+
+    const proximo = r.trilha.find((x) => x.status === "disponivel") ?? null;
+    if (res.aprovado && !proximo) {
+      const fim = "Você concluiu toda a trilha de treinamento. Parabéns! Se quiser rever algum assunto, é só perguntar aqui no chat.";
+      if (await falar(fim, exec)) setEtapa({ nome: "livre" });
+      return;
+    }
+    setEtapa({ nome: "pos-prova", modulo, resultado: res, proximo });
+  }
+
+  async function enviar(e: FormEvent) {
+    e.preventDefault();
+    const texto = input.trim();
+    if (!texto || !podePerguntar) return;
+
+    const exec = execucao.current;
+    const voltar = etapa;
+    setInput("");
+    setItens((p) => [...p, { id: novoId(), tipo: "aluno", texto }]);
+    setEtapa({ nome: "falando" });
+
+    let resposta: string;
+    try {
+      resposta = (await perguntarAoMaterial(texto)).resposta;
+    } catch {
+      resposta = "Não consegui consultar o material agora. Tente de novo em instantes.";
+    }
+    if (execucao.current !== exec) return;
+    if (await falar(resposta, exec)) setEtapa(voltar);
+  }
+
+  function anexar() {
+    if (!podePerguntar) return;
+    setItens((p) => [
+      ...p,
+      { id: novoId(), tipo: "tutor", texto: "O envio de anexos ainda não está disponível nesta versão de demonstração." },
+    ]);
+  }
+
   useEffect(() => {
     if (iniciou.current) return;
     iniciou.current = true;
-    perguntar([]);
+    iniciar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     fimRef.current?.scrollIntoView({ block: "end" });
-  }, [messages]);
+  }, [itens, etapa]);
 
-  function enviar(e: React.FormEvent) {
-    e.preventDefault();
-    const texto = input.trim();
-    if (!texto || busy) return;
-    setInput("");
-    perguntar([...messages, { id: novoId(), role: "user", text: texto }]);
-  }
-
-  function anexar(e: React.ChangeEvent<HTMLInputElement>) {
-    const arquivo = e.target.files?.[0];
-    e.target.value = "";
-    if (!arquivo || busy) return;
-    perguntar([
-      ...messages,
-      { id: novoId(), role: "user", text: `📎 ${arquivo.name}` },
-    ]);
-  }
-
-  function encerrar() {
-    execucao.current++;
-    setBusy(false);
-    setInput("");
-    perguntar([]);
-  }
+  const podePerguntar = etapa.nome !== "falando" && etapa.nome !== "prova";
+  const placeholder = etapa.nome === "prova" ? "Escolha uma alternativa acima" : "Digite";
 
   return (
     <main className="flex h-dvh flex-col bg-white text-neutral-900">
@@ -80,7 +216,7 @@ export default function Chat() {
         <div
           aria-hidden="true"
           className={`size-24 rounded-full shadow-[0_8px_30px_rgba(91,124,240,0.35)] ${
-            busy ? "animate-pulse" : ""
+            etapa.nome === "falando" ? "animate-pulse" : ""
           }`}
           style={{
             background:
@@ -91,41 +227,78 @@ export default function Chat() {
 
       <div className="flex-1 overflow-y-auto px-4">
         <div className="mx-auto max-w-2xl space-y-5 pb-4">
-          {messages.map((m) =>
-            m.role === "tutor" ? (
-              <p
-                key={m.id}
-                className="max-w-[40rem] whitespace-pre-wrap text-[15px] leading-relaxed"
-              >
-                {m.text || <span className="text-neutral-400">...</span>}
-              </p>
-            ) : (
-              <div key={m.id} className="flex justify-end">
-                <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-blue-50 px-4 py-2 text-[15px] leading-relaxed">
-                  {m.text}
-                </p>
-              </div>
-            )
+          {itens.map((it) => {
+            if (it.tipo === "tutor") {
+              return (
+                <div key={it.id} className="max-w-[40rem]">
+                  {it.titulo && <p className="mb-1 text-[15px] font-semibold">{it.titulo}</p>}
+                  <p className="whitespace-pre-wrap text-[15px] leading-relaxed">
+                    {it.texto || <span className="text-neutral-400">...</span>}
+                  </p>
+                </div>
+              );
+            }
+            if (it.tipo === "aluno") {
+              return (
+                <div key={it.id} className="flex justify-end">
+                  <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-blue-50 px-4 py-2 text-[15px] leading-relaxed">
+                    {it.texto}
+                  </p>
+                </div>
+              );
+            }
+            return <CartaoResultado key={it.id} r={it.resultado} />;
+          })}
+
+          {/* Ações da etapa atual */}
+          <div className="flex flex-wrap gap-2">
+            {etapa.nome === "convite" && (
+              <Botao onClick={() => comecar(etapa.moduloId)}>Começar o Módulo {etapa.ordem}</Botao>
+            )}
+            {etapa.nome === "aula" && (
+              <Botao onClick={() => tocarAula(etapa.modulo, etapa.proxima, execucao.current)}>Continuar</Botao>
+            )}
+            {etapa.nome === "pre-prova" && (
+              <Botao onClick={() => iniciarProva(etapa.modulo)}>Fazer a avaliação</Botao>
+            )}
+            {etapa.nome === "pos-prova" && etapa.resultado.aprovado && etapa.proximo && (
+              <Botao onClick={() => comecar(etapa.proximo!.id)}>Ir para o Módulo {etapa.proximo.ordem}</Botao>
+            )}
+            {etapa.nome === "pos-prova" && !etapa.resultado.aprovado && (
+              <>
+                <Botao onClick={() => tocarAula(etapa.modulo, 0, execucao.current)}>Rever a aula</Botao>
+                <Botao secundario onClick={() => iniciarProva(etapa.modulo)}>
+                  Refazer a avaliação
+                </Botao>
+              </>
+            )}
+          </div>
+
+          {etapa.nome === "prova" && (
+            <div className="space-y-2">
+              {etapa.modulo.questoes[etapa.q].opcoes.map((texto, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => responder(i)}
+                  className="flex w-full gap-3 rounded-xl border border-neutral-200 px-4 py-3 text-left text-[15px] hover:border-blue-400 hover:bg-blue-50"
+                >
+                  <span className="font-medium text-neutral-500">{LETRAS[i]}</span>
+                  <span>{texto}</span>
+                </button>
+              ))}
+            </div>
           )}
           <div ref={fimRef} />
         </div>
       </div>
 
-      <form
-        onSubmit={enviar}
-        className="px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]"
-      >
+      <form onSubmit={enviar} className="px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-2xl items-center gap-2 rounded-full border border-neutral-200 bg-white py-2 pl-4 pr-2 shadow-sm focus-within:border-blue-400">
-          <input
-            ref={arquivoRef}
-            type="file"
-            className="hidden"
-            onChange={anexar}
-          />
           <button
             type="button"
             aria-label="Anexar arquivo"
-            onClick={() => arquivoRef.current?.click()}
+            onClick={anexar}
             className="flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-800 hover:bg-neutral-100"
           >
             <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -136,10 +309,11 @@ export default function Chat() {
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Digite"
+            placeholder={placeholder}
             aria-label="Mensagem"
             autoComplete="off"
-            className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-neutral-400"
+            disabled={!podePerguntar}
+            className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-neutral-400 disabled:cursor-not-allowed"
           />
 
           <button
@@ -160,8 +334,8 @@ export default function Chat() {
 
           <button
             type="button"
-            aria-label="Encerrar conversa"
-            onClick={encerrar}
+            aria-label="Reiniciar a conversa"
+            onClick={() => iniciar()}
             className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#5b7cf0] text-white hover:brightness-110"
           >
             <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -171,5 +345,49 @@ export default function Chat() {
         </div>
       </form>
     </main>
+  );
+}
+
+function Botao({ children, onClick, secundario }: { children: ReactNode; onClick: () => void; secundario?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={
+        secundario
+          ? "rounded-full border border-neutral-300 px-5 py-2.5 text-[15px] font-medium text-neutral-800 hover:bg-neutral-50"
+          : "rounded-full bg-[#5b7cf0] px-5 py-2.5 text-[15px] font-medium text-white hover:brightness-110"
+      }
+    >
+      {children}
+    </button>
+  );
+}
+
+function CartaoResultado({ r }: { r: Resultado }) {
+  return (
+    <div className="rounded-2xl border border-neutral-200 p-4">
+      <p className="text-[15px] font-semibold">
+        Resultado: {r.acertos} de {r.total} ({r.nota}%), {r.aprovado ? "aprovado" : "não aprovado"}
+      </p>
+      <ul className="mt-3 space-y-4">
+        {r.itens.map((it, i) => (
+          <li key={it.questaoId} className="text-sm leading-relaxed">
+            <p className="font-medium">
+              {i + 1}. {it.enunciado}
+            </p>
+            <p className={it.acertou ? "mt-1 text-green-700" : "mt-1 text-red-700"}>
+              {it.acertou ? "Correta" : "Incorreta"}. Sua resposta: {LETRAS[it.escolhida]}) {it.opcoes[it.escolhida]}
+            </p>
+            {!it.acertou && (
+              <p className="text-neutral-800">
+                Resposta correta: {LETRAS[it.correta]}) {it.opcoes[it.correta]}
+              </p>
+            )}
+            <p className="text-neutral-600">{it.explicacao}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
