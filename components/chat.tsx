@@ -3,6 +3,17 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { abrirModulo, enviarProva, perguntarAoMaterial } from "@/lib/training/actions";
 import type { ItemTrilha, ModuloPublico, Resultado } from "@/lib/training/types";
+import {
+  criarReconhecedor,
+  falarEmVoz,
+  interpretarAlternativa,
+  interpretarComando,
+  pararFala,
+  reconhecimentoSuportado,
+  vozSuportada,
+  type Comando,
+  type Reconhecedor,
+} from "@/lib/voz";
 
 type Item =
   | { id: string; tipo: "tutor"; titulo?: string; texto: string }
@@ -11,7 +22,7 @@ type Item =
 
 // Em que ponto da conversa o aluno está. Define quais botões aparecem.
 type Etapa =
-  | { nome: "falando" } // tutora escrevendo: nada para clicar
+  | { nome: "falando" } // tutora escrevendo/falando: nada para clicar
   | { nome: "convite"; moduloId: string; ordem: number }
   | { nome: "aula"; modulo: ModuloPublico; proxima: number }
   | { nome: "pre-prova"; modulo: ModuloPublico }
@@ -24,21 +35,41 @@ const pausa = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 let contador = 0;
 const novoId = () => `i${Date.now()}-${contador++}`;
 
+const AVISO_PRIVACIDADE =
+  "Aviso de privacidade: o reconhecimento de voz do navegador pode enviar o áudio a um serviço externo (no Chrome, ao Google). Use apenas para testes e não fale dados de pacientes nem informações confidenciais.";
+
 export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInicial: ItemTrilha[] }) {
   const [itens, setItens] = useState<Item[]>([]);
   const [etapa, setEtapa] = useState<Etapa>({ nome: "falando" });
   const [input, setInput] = useState("");
-  const [micOn, setMicOn] = useState(false);
+  const [vozOn, setVozOn] = useState(false);
+  const [ouvindo, setOuvindo] = useState(false);
+  const [falandoVoz, setFalandoVoz] = useState(false);
+  const [suporte, setSuporte] = useState({ voz: false, mic: false });
 
   const trilha = useRef<ItemTrilha[]>(trilhaInicial);
   const execucao = useRef(0); // muda ao reiniciar: interrompe falas em andamento
   const iniciou = useRef(false);
   const fimRef = useRef<HTMLDivElement>(null);
+  const vozRef = useRef(false); // espelho de vozOn para uso dentro de funções assíncronas
+  const etapaRef = useRef<Etapa>(etapa);
+  const reconhecedor = useRef<Reconhecedor | null>(null);
+  const avisouMic = useRef(false);
+  const aoReceberFala = useRef<(texto: string) => void>(() => {});
 
-  // Escreve a fala da tutora palavra por palavra. Devolve false se a conversa foi reiniciada.
+  function avisar(texto: string) {
+    setItens((p) => [...p, { id: novoId(), tipo: "tutor", texto }]);
+  }
+
+  // Escreve a fala da tutora palavra por palavra e, com a voz ligada, também a lê em voz alta.
+  // Devolve false se a conversa foi reiniciada no meio.
   async function falar(texto: string, exec: number, titulo?: string): Promise<boolean> {
     const id = novoId();
     setItens((p) => [...p, { id, tipo: "tutor", titulo, texto: "" }]);
+
+    const emVoz = vozRef.current ? falarEmVoz(titulo ? `${titulo}. ${texto}` : texto) : null;
+    if (emVoz) setFalandoVoz(true);
+
     let acumulado = "";
     for (const parte of texto.split(/(\s+)/)) {
       if (execucao.current !== exec) return false;
@@ -47,12 +78,26 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
       setItens((p) => p.map((it) => (it.id === id && it.tipo === "tutor" ? { ...it, texto: atual } : it)));
       if (parte.trim()) await pausa(12);
     }
-    return true;
+
+    if (emVoz) {
+      await emVoz; // os botões só aparecem depois que ela termina de falar (ou ao "Pular a fala")
+      setFalandoVoz(false);
+    }
+    return execucao.current === exec;
+  }
+
+  function silenciar() {
+    pararFala();
+    reconhecedor.current?.abort();
+    setFalandoVoz(false);
+    setOuvindo(false);
   }
 
   async function iniciar() {
+    silenciar();
     const exec = ++execucao.current;
     setItens([]);
+    setInput("");
     setEtapa({ nome: "falando" });
 
     const t = trilha.current;
@@ -60,7 +105,7 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
     const aprovados = t.filter((x) => x.status === "aprovado").length;
     const atual = t.find((x) => x.status === "disponivel");
 
-    const saudacao = `Olá, ${primeiroNome}! Eu sou a Clara, sua tutora de pesquisa clínica. Vou te guiar pela trilha, do conteúdo mais básico ao mais avançado, no seu ritmo.`;
+    const saudacao = `Olá, ${primeiroNome}! Eu sou a Clara, sua tutora de pesquisa clínica. Vou te guiar pela trilha, do conteúdo mais básico ao mais avançado, no seu ritmo. Se quiser, ative a voz no botão do canto superior esquerdo para me ouvir e responder falando.`;
     if (!(await falar(saudacao, exec))) return;
 
     if (!atual) {
@@ -120,7 +165,15 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
     setEtapa({ nome: "falando" });
     const questao = modulo.questoes[q];
     const titulo = `Questão ${q + 1} de ${modulo.questoes.length}`;
-    if (await falar(questao.enunciado, exec, titulo)) setEtapa({ nome: "prova", modulo, q, respostas });
+    if (!(await falar(questao.enunciado, exec, titulo))) return;
+    setEtapa({ nome: "prova", modulo, q, respostas });
+
+    // Com a voz ligada, as alternativas são lidas em seguida (e podem ser interrompidas).
+    if (vozRef.current) {
+      const lidas = questao.opcoes.map((o, i) => `Alternativa ${LETRAS[i]}: ${o}`).join(". ");
+      setFalandoVoz(true);
+      falarEmVoz(`${lidas}. Qual é a sua resposta?`).then(() => setFalandoVoz(false));
+    }
   }
 
   async function responder(opcao: number) {
@@ -129,6 +182,8 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
     const exec = execucao.current;
     const novas = [...respostas, opcao];
 
+    pararFala();
+    setFalandoVoz(false);
     setItens((p) => [...p, { id: novoId(), tipo: "aluno", texto: `${LETRAS[opcao]}) ${modulo.questoes[q].opcoes[opcao]}` }]);
 
     if (q + 1 < modulo.questoes.length) {
@@ -167,13 +222,9 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
     setEtapa({ nome: "pos-prova", modulo, resultado: res, proximo });
   }
 
-  async function enviar(e: FormEvent) {
-    e.preventDefault();
-    const texto = input.trim();
-    if (!texto || !podePerguntar) return;
-
+  async function perguntarTexto(texto: string) {
     const exec = execucao.current;
-    const voltar = etapa;
+    const voltar = etapaRef.current;
     setInput("");
     setItens((p) => [...p, { id: novoId(), tipo: "aluno", texto }]);
     setEtapa({ nome: "falando" });
@@ -188,13 +239,154 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
     if (await falar(resposta, exec)) setEtapa(voltar);
   }
 
+  function enviar(e: FormEvent) {
+    e.preventDefault();
+    const texto = input.trim();
+    if (!texto || !podePerguntar) return;
+    perguntarTexto(texto);
+  }
+
+  // Comandos curtos por voz equivalem aos botões da etapa atual.
+  function executarComando(cmd: Comando, e: Etapa): boolean {
+    if (e.nome === "convite" && cmd === "avancar") {
+      comecar(e.moduloId);
+      return true;
+    }
+    if (e.nome === "aula" && cmd === "avancar") {
+      tocarAula(e.modulo, e.proxima, execucao.current);
+      return true;
+    }
+    if (e.nome === "pre-prova" && cmd === "avancar") {
+      iniciarProva(e.modulo);
+      return true;
+    }
+    if (e.nome === "pos-prova" && e.resultado.aprovado && e.proximo && cmd === "avancar") {
+      comecar(e.proximo.id);
+      return true;
+    }
+    if (e.nome === "pos-prova" && !e.resultado.aprovado && cmd === "rever") {
+      tocarAula(e.modulo, 0, execucao.current);
+      return true;
+    }
+    if (e.nome === "pos-prova" && !e.resultado.aprovado && cmd === "refazer") {
+      iniciarProva(e.modulo);
+      return true;
+    }
+    return false;
+  }
+
+  // O que fazer com o que o aluno falou ao microfone.
+  function tratarFala(texto: string) {
+    const e = etapaRef.current;
+    if (e.nome === "falando") return;
+
+    if (e.nome === "prova") {
+      const indice = interpretarAlternativa(texto, e.modulo.questoes[e.q].opcoes.length);
+      if (indice === null) avisar(`Não entendi a alternativa (ouvi: "${texto}"). Diga apenas a letra, por exemplo: letra B.`);
+      else responder(indice);
+      return;
+    }
+
+    const cmd = interpretarComando(texto);
+    if (cmd && executarComando(cmd, e)) return;
+    perguntarTexto(texto);
+  }
+
+  function alternarVoz() {
+    if (!suporte.voz) {
+      avisar("Este navegador não oferece voz sintetizada. Tente o Chrome ou o Edge.");
+      return;
+    }
+    const novo = !vozRef.current;
+    vozRef.current = novo;
+    setVozOn(novo);
+    if (novo) {
+      setFalandoVoz(true);
+      falarEmVoz("Voz ativada. A partir de agora eu leio as minhas falas em voz alta.").then(() => setFalandoVoz(false));
+    } else {
+      pararFala();
+      setFalandoVoz(false);
+    }
+  }
+
+  function alternarMicrofone() {
+    if (ouvindo) {
+      reconhecedor.current?.stop();
+      return;
+    }
+    if (!suporte.mic) {
+      avisar("Este navegador não permite reconhecimento de voz. Use o Chrome ou o Edge, ou digite sua resposta.");
+      return;
+    }
+    const r = criarReconhecedor();
+    if (!r) return;
+
+    pararFala(); // não ouvir a própria tutora
+    setFalandoVoz(false);
+    if (!avisouMic.current) {
+      avisouMic.current = true;
+      avisar(AVISO_PRIVACIDADE);
+    }
+
+    r.lang = "pt-BR";
+    r.interimResults = true;
+    r.continuous = false;
+    r.maxAlternatives = 1;
+    r.onresult = (ev) => {
+      let parcial = "";
+      let final = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const res = ev.results[i];
+        if (res.isFinal) final += res[0].transcript;
+        else parcial += res[0].transcript;
+      }
+      if (final.trim()) {
+        setInput("");
+        aoReceberFala.current(final.trim());
+      } else {
+        setInput(parcial);
+      }
+    };
+    r.onerror = (ev) => {
+      setOuvindo(false);
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+        avisar("O navegador bloqueou o microfone. Clique no cadeado ao lado do endereço, permita o microfone e tente de novo.");
+      } else if (ev.error === "audio-capture") {
+        avisar("Não encontrei um microfone neste dispositivo.");
+      } else if (ev.error === "network") {
+        avisar("O serviço de reconhecimento de voz não respondeu. Verifique a conexão com a internet.");
+      }
+      // "no-speech" e "aborted": nada a avisar
+    };
+    r.onend = () => {
+      setOuvindo(false);
+      reconhecedor.current = null;
+      setInput((v) => v); // mantém o texto parcial, se houver
+    };
+
+    reconhecedor.current = r;
+    try {
+      r.start();
+      setOuvindo(true);
+    } catch {
+      setOuvindo(false);
+    }
+  }
+
   function anexar() {
     if (!podePerguntar) return;
-    setItens((p) => [
-      ...p,
-      { id: novoId(), tipo: "tutor", texto: "O envio de anexos ainda não está disponível nesta versão de demonstração." },
-    ]);
+    avisar("O envio de anexos ainda não está disponível nesta versão de demonstração.");
   }
+
+  // Detecta o que o navegador oferece (só no cliente, para não divergir do HTML do servidor).
+  useEffect(() => {
+    setSuporte({ voz: vozSuportada(), mic: reconhecimentoSuportado() });
+    if (vozSuportada()) window.speechSynthesis.getVoices(); // dispara o carregamento da lista de vozes
+    return () => {
+      pararFala();
+      reconhecedor.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (iniciou.current) return;
@@ -203,20 +395,44 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Os callbacks do microfone sempre chamam a versão mais recente destas funções.
+  useEffect(() => {
+    etapaRef.current = etapa;
+    aoReceberFala.current = tratarFala;
+  });
+
   useEffect(() => {
     fimRef.current?.scrollIntoView({ block: "end" });
   }, [itens, etapa]);
 
   const podePerguntar = etapa.nome !== "falando" && etapa.nome !== "prova";
-  const placeholder = etapa.nome === "prova" ? "Escolha uma alternativa acima" : "Digite";
+  const placeholder = ouvindo ? "Ouvindo..." : etapa.nome === "prova" ? "Diga ou toque na alternativa" : "Digite";
 
   return (
-    <main className="flex h-dvh flex-col bg-white text-neutral-900">
+    <main className="relative flex h-dvh flex-col bg-white text-neutral-900">
+      <div className="absolute left-4 top-4 z-10">
+        <button
+          type="button"
+          onClick={alternarVoz}
+          aria-pressed={vozOn}
+          aria-label={vozOn ? "Desligar a voz da tutora" : "Ligar a voz da tutora"}
+          className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-sm ${
+            vozOn ? "bg-blue-50 text-blue-700" : "text-neutral-800 hover:bg-neutral-100"
+          }`}
+        >
+          <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M11 5L6 9H3v6h3l5 4V5z" />
+            {vozOn ? <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /> : <path d="M16 9l5 6M21 9l-5 6" />}
+          </svg>
+          <span className="hidden sm:inline">{vozOn ? "Voz ligada" : "Voz desligada"}</span>
+        </button>
+      </div>
+
       <header className="flex justify-center pb-4 pt-8">
         <div
           aria-hidden="true"
           className={`size-24 rounded-full shadow-[0_8px_30px_rgba(91,124,240,0.35)] ${
-            etapa.nome === "falando" ? "animate-pulse" : ""
+            etapa.nome === "falando" || falandoVoz ? "animate-pulse" : ""
           }`}
           style={{
             background:
@@ -252,6 +468,17 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
 
           {/* Ações da etapa atual */}
           <div className="flex flex-wrap gap-2">
+            {falandoVoz && (
+              <Botao
+                secundario
+                onClick={() => {
+                  pararFala();
+                  setFalandoVoz(false);
+                }}
+              >
+                Pular a fala
+              </Botao>
+            )}
             {etapa.nome === "convite" && (
               <Botao onClick={() => comecar(etapa.moduloId)}>Começar o Módulo {etapa.ordem}</Botao>
             )}
@@ -318,17 +545,17 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
 
           <button
             type="button"
-            aria-label={micOn ? "Desativar microfone" : "Ativar microfone"}
-            aria-pressed={micOn}
-            onClick={() => setMicOn((v) => !v)}
+            aria-label={ouvindo ? "Parar de ouvir" : "Falar com a tutora"}
+            aria-pressed={ouvindo}
+            onClick={alternarMicrofone}
             className={`flex size-10 shrink-0 items-center justify-center rounded-full ${
-              micOn ? "bg-blue-100 text-blue-600" : "bg-neutral-100 text-neutral-700"
+              ouvindo ? "animate-pulse bg-red-100 text-red-600" : "bg-neutral-100 text-neutral-700"
             } hover:brightness-95`}
           >
             <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <rect x="9" y="3" width="6" height="11" rx="3" />
               <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-              {!micOn && <path d="M4 4l16 16" />}
+              {!ouvindo && <path d="M4 4l16 16" />}
             </svg>
           </button>
 
