@@ -4,12 +4,14 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { abrirModulo, enviarProva, perguntarAoMaterial } from "@/lib/training/actions";
 import type { ItemTrilha, ModuloPublico, Resultado } from "@/lib/training/types";
 import {
+  ativacaoDoUsuario,
   criarReconhecedor,
   falarEmVoz,
   interpretarAlternativa,
   interpretarComando,
   pararFala,
   reconhecimentoSuportado,
+  vozBloqueada,
   vozSuportada,
   type Comando,
   type Reconhecedor,
@@ -42,7 +44,8 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
   const [itens, setItens] = useState<Item[]>([]);
   const [etapa, setEtapa] = useState<Etapa>({ nome: "falando" });
   const [input, setInput] = useState("");
-  const [vozOn, setVozOn] = useState(false);
+  const [vozOn, setVozOn] = useState(true); // a voz da tutora começa ligada
+  const [aguardandoToque, setAguardandoToque] = useState(false);
   const [ouvindo, setOuvindo] = useState(false);
   const [falandoVoz, setFalandoVoz] = useState(false);
   const [suporte, setSuporte] = useState({ voz: false, mic: false });
@@ -51,7 +54,8 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
   const execucao = useRef(0); // muda ao reiniciar: interrompe falas em andamento
   const iniciou = useRef(false);
   const fimRef = useRef<HTMLDivElement>(null);
-  const vozRef = useRef(false); // espelho de vozOn para uso dentro de funções assíncronas
+  const vozRef = useRef(true); // espelho de vozOn para uso dentro de funções assíncronas
+  const avisouBloqueio = useRef(false);
   const etapaRef = useRef<Etapa>(etapa);
   const reconhecedor = useRef<Reconhecedor | null>(null);
   const avisouMic = useRef(false);
@@ -82,6 +86,10 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
     if (emVoz) {
       await emVoz; // os botões só aparecem depois que ela termina de falar (ou ao "Pular a fala")
       setFalandoVoz(false);
+      if (vozBloqueada() && !avisouBloqueio.current) {
+        avisouBloqueio.current = true;
+        avisar("O navegador bloqueou o áudio automático. Toque em qualquer botão e eu volto a falar.");
+      }
     }
     return execucao.current === exec;
   }
@@ -105,7 +113,7 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
     const aprovados = t.filter((x) => x.status === "aprovado").length;
     const atual = t.find((x) => x.status === "disponivel");
 
-    const saudacao = `Olá, ${primeiroNome}! Eu sou a Clara, sua tutora de pesquisa clínica. Vou te guiar pela trilha, do conteúdo mais básico ao mais avançado, no seu ritmo. Se quiser, ative a voz no botão do canto superior esquerdo para me ouvir e responder falando.`;
+    const saudacao = `Olá, ${primeiroNome}! Eu sou a Clara, sua tutora de pesquisa clínica. Vou te guiar pela trilha, do conteúdo mais básico ao mais avançado, no seu ritmo. Para ligar ou desligar a minha voz, é só tocar na esfera azul. E você pode responder falando, pelo botão do microfone.`;
     if (!(await falar(saudacao, exec))) return;
 
     if (!atual) {
@@ -391,7 +399,27 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
   useEffect(() => {
     if (iniciou.current) return;
     iniciou.current = true;
-    iniciar();
+
+    // Sem voz no navegador: segue só com texto.
+    if (!vozSuportada()) {
+      vozRef.current = false;
+      setVozOn(false);
+      iniciar();
+      return;
+    }
+    // Já houve clique nesta página (ex.: no login): o navegador permite falar sozinho.
+    if (ativacaoDoUsuario()) {
+      iniciar();
+      return;
+    }
+    // Página aberta direto ou recarregada: o navegador só libera o áudio após um toque.
+    setAguardandoToque(true);
+    const comecar = () => {
+      setAguardandoToque(false);
+      iniciar();
+    };
+    window.addEventListener("pointerdown", comecar, { once: true });
+    window.addEventListener("keydown", comecar, { once: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -410,35 +438,28 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
 
   return (
     <main className="relative flex h-dvh flex-col bg-white text-neutral-900">
-      <div className="absolute left-4 top-4 z-10">
+      <header className="flex flex-col items-center pb-3 pt-8">
         <button
           type="button"
           onClick={alternarVoz}
           aria-pressed={vozOn}
-          aria-label={vozOn ? "Desligar a voz da tutora" : "Ligar a voz da tutora"}
-          className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-sm ${
-            vozOn ? "bg-blue-50 text-blue-700" : "text-neutral-800 hover:bg-neutral-100"
-          }`}
+          aria-label={vozOn ? "Voz ligada. Toque para desligar" : "Voz desligada. Toque para ligar"}
+          className="rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-4"
         >
-          <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M11 5L6 9H3v6h3l5 4V5z" />
-            {vozOn ? <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /> : <path d="M16 9l5 6M21 9l-5 6" />}
-          </svg>
-          <span className="hidden sm:inline">{vozOn ? "Voz ligada" : "Voz desligada"}</span>
+          <div
+            aria-hidden="true"
+            className={`size-24 rounded-full shadow-[0_8px_30px_rgba(91,124,240,0.35)] transition ${
+              etapa.nome === "falando" || falandoVoz ? "animate-pulse" : ""
+            } ${vozOn ? "" : "opacity-50 grayscale"}`}
+            style={{
+              background:
+                "radial-gradient(ellipse at 50% 0%, #5b7cf0 0%, #7f98f4 40%, #b9c6fa 75%, #d3dbfc 100%)",
+            }}
+          />
         </button>
-      </div>
-
-      <header className="flex justify-center pb-4 pt-8">
-        <div
-          aria-hidden="true"
-          className={`size-24 rounded-full shadow-[0_8px_30px_rgba(91,124,240,0.35)] ${
-            etapa.nome === "falando" || falandoVoz ? "animate-pulse" : ""
-          }`}
-          style={{
-            background:
-              "radial-gradient(ellipse at 50% 0%, #5b7cf0 0%, #7f98f4 40%, #b9c6fa 75%, #d3dbfc 100%)",
-          }}
-        />
+        <p className="mt-2 text-xs text-neutral-500">
+          {vozOn ? "Voz ligada" : "Voz desligada"} (toque na esfera para {vozOn ? "desligar" : "ligar"})
+        </p>
       </header>
 
       <div className="flex-1 overflow-y-auto px-4">
@@ -465,6 +486,12 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
             }
             return <CartaoResultado key={it.id} r={it.resultado} />;
           })}
+
+          {aguardandoToque && (
+            <p className="animate-pulse text-[15px] text-neutral-500">
+              Toque em qualquer lugar da tela para a Clara começar a falar com você.
+            </p>
+          )}
 
           {/* Ações da etapa atual */}
           <div className="flex flex-wrap gap-2">

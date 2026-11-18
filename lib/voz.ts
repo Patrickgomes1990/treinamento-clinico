@@ -140,7 +140,21 @@ function escolherVoz(): SpeechSynthesisVoice | null {
 }
 
 let token = 0;
+let bloqueada = false;
 const emUso = new Set<SpeechSynthesisUtterance>(); // evita que o navegador descarte a fala no meio
+
+// Chrome, Edge e Safari só deixam o site falar depois de um clique ou toque do usuário na página.
+// Quando se chega ao chat clicando em um perfil na tela de login, essa condição já foi cumprida.
+export function ativacaoDoUsuario(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const n = navigator as unknown as { userActivation?: { hasBeenActive: boolean } };
+  return n.userActivation?.hasBeenActive === true;
+}
+
+// true se a última fala foi barrada pelo navegador por falta de interação do usuário.
+export function vozBloqueada(): boolean {
+  return bloqueada;
+}
 
 export function pararFala(): void {
   token++;
@@ -151,6 +165,7 @@ export function pararFala(): void {
 export async function falarEmVoz(texto: string): Promise<void> {
   if (!vozSuportada()) return;
   const meu = ++token;
+  bloqueada = false;
   const voz = escolherVoz();
 
   for (const trecho of dividirEmTrechos(textoParaFala(texto))) {
@@ -167,7 +182,10 @@ export async function falarEmVoz(texto: string): Promise<void> {
         resolve();
       };
       u.onend = fim;
-      u.onerror = fim;
+      u.onerror = (ev) => {
+        if (ev.error === "not-allowed") bloqueada = true;
+        fim();
+      };
       emUso.add(u);
       window.speechSynthesis.speak(u);
     });
