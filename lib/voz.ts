@@ -44,7 +44,7 @@ export function textoParaFala(texto: string): string {
 }
 
 // Vozes de alguns navegadores cortam falas longas: falamos em trechos curtos.
-export function dividirEmTrechos(texto: string, max = 200): string[] {
+export function dividirEmTrechos(texto: string, max = 160): string[] {
   const frases = texto.split(/(?<=[.!?;:])\s+/).filter(Boolean);
   const trechos: string[] = [];
   let atual = "";
@@ -111,13 +111,21 @@ export function interpretarAlternativa(transcricao: string, quantidade: number):
   return indice !== undefined && indice < quantidade ? indice : null;
 }
 
-export type Comando = "avancar" | "rever" | "refazer";
+export type Comando = "avancar" | "rever" | "refazer"| "repetir";
 
 // Comandos curtos para navegar só com a voz ("continuar", "rever a aula", "refazer").
 export function interpretarComando(transcricao: string): Comando | null {
   const t = normalizar(transcricao);
-  if (t.split(" ").filter(Boolean).length > 5) return null;
-  if (/\b(refazer|repetir|de novo|outra vez)\b/.test(t)) return "refazer";
+    if (t.split(" ").filter(Boolean).length > 6) return null;
+  // "refazer a avaliação" / "tentar de novo" (vem ANTES do pedido para repetir a fala)
+  if (
+    /\b(refazer|refaca|tentar de novo|nova tentativa)\b/.test(t) ||
+    (/\b(repetir|repita|repete)\b/.test(t) && /\b(avaliacao|prova)\b/.test(t))
+  ) {
+    return "refazer";
+  }
+  // Pedido para a tutora repetir o que acabou de dizer
+  if (/\b(repita|repete|repetir|repetindo|de novo|outra vez|nao entendi|nao ouvi)\b/.test(t)) return "repetir";
   if (/\b(rever|revisar|reler|voltar)\b/.test(t)) return "rever";
   if (/\b(continuar|continua|seguir|segue|avancar|proximo|proxima|comecar|iniciar|vamos|bora|pode ser|sim|ok|avaliacao|prova)\b/.test(t)) {
     return "avancar";
@@ -125,23 +133,138 @@ export function interpretarComando(transcricao: string): Comando | null {
   return null;
 }
 
-// ---------- Navegador: síntese de voz (a tutora fala) ----------
+// ---------- Síntese de voz (a tutora fala) ----------
+//
+// Problemas reais do navegador que este motor contorna:
+//  - o Chrome só carrega a lista de vozes depois do primeiro pedido, então a primeira fala
+//    pode sair com a voz padrão e as seguintes com outra voz;
+//  - algumas vozes (principalmente as "Google", que vêm da rede) podem ficar mudas SEM dar erro;
+//  - utterances longas são cortadas por certas vozes.
+// Por isso: espera a lista de vozes, prefere vozes instaladas no computador, fala em trechos
+// curtos e, se um trecho não produzir som, tenta automaticamente a próxima voz.
+
+export interface VozInfo {
+  name: string;
+  lang: string;
+  localService: boolean;
+  voiceURI: string;
+}
+
+export interface EventosFala {
+  onstart(): void;
+  onend(): void;
+  onerror(erro: string): void;
+}
+
+// Camada fina sobre o speechSynthesis (existe para podermos testar com um motor falso).
+export interface Motor {
+  vozes(): VozInfo[];
+  aoMudarVozes(cb: () => void): () => void;
+  falar(texto: string, voz: VozInfo | null, ev: EventosFala): void;
+  cancelar(): void;
+}
+
+export interface OpcoesVoz {
+  esperaVozesMs?: number; // quanto esperar a lista de vozes carregar
+  esperaInicioMs?: number; // quanto esperar o áudio começar antes de trocar de voz
+  fatorMinimo?: number; // ms mínimos de fala por caractere para considerar que houve áudio de verdade
+}
 
 export function vozSuportada(): boolean {
   return typeof window !== "undefined" && "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
 }
 
-function escolherVoz(): SpeechSynthesisVoice | null {
-  const vozes = window.speechSynthesis.getVoices();
-  const pt = vozes.filter((v) => v.lang.toLowerCase().replace("_", "-").startsWith("pt-br"));
-  const qualquerPt = vozes.filter((v) => v.lang.toLowerCase().startsWith("pt"));
-  const lista = pt.length ? pt : qualquerPt;
-  return lista.find((v) => /natural|online|google|francisca|luciana|vitoria|thalita/i.test(v.name)) ?? lista[0] ?? null;
+let motorDoNavegadorCache: Motor | null = null;
+
+export function motorDoNavegador(): Motor | null {
+  if (!vozSuportada()) return null;
+  if (motorDoNavegadorCache) return motorDoNavegadorCache;
+
+  const s = window.speechSynthesis;
+  const emUso = new Set<SpeechSynthesisUtterance>(); // evita que o navegador descarte a fala no meio
+
+  motorDoNavegadorCache = {
+    vozes: () =>
+      s.getVoices().map((v) => ({ name: v.name, lang: v.lang, localService: v.localService, voiceURI: v.voiceURI })),
+    aoMudarVozes(cb) {
+      s.addEventListener("voiceschanged", cb);
+      return () => s.removeEventListener("voiceschanged", cb);
+    },
+    falar(texto, voz, ev) {
+      const u = new SpeechSynthesisUtterance(texto);
+      u.lang = "pt-BR";
+      if (voz) {
+        const real = s.getVoices().find((v) => v.voiceURI === voz.voiceURI);
+        if (real) u.voice = real;
+      }
+      u.onstart = () => ev.onstart();
+      u.onend = () => {
+        emUso.delete(u);
+        ev.onend();
+      };
+      u.onerror = (e) => {
+        emUso.delete(u);
+        ev.onerror(e.error);
+      };
+      emUso.add(u);
+      s.speak(u);
+    },
+    cancelar() {
+      if (s.speaking || s.pending) s.cancel(); // cancelar sem necessidade atrapalha a fala seguinte no Chrome
+    },
+  };
+  return motorDoNavegadorCache;
+}
+
+// ===== SUAS PREFERÊNCIAS DE VOZ (edite aqui) =====
+// Nomes (ou partes de nomes) das vozes que você prefere, da MAIS para a MENOS preferida.
+// Para ver os nomes que existem no seu navegador: F12 > Console, e rode
+//   speechSynthesis.getVoices().map(v => v.name)
+// Exemplo: ["Francisca", "Google", "Maria"]
+export const VOZES_PREFERIDAS: string[] = ["Francisca", "Google", "Maria"];
+// Vozes que você quer evitar (por exemplo, masculinas). Só entram se nenhuma outra funcionar.
+// Exemplo: ["Daniel", "Antonio", "Felipe"]
+export const VOZES_EVITADAS: string[] = [];
+
+// Sem preferências, a ordem é: pt-BR; neurais (Edge); instaladas no computador; "Google" (de rede) por último.
+// Quando duas vozes empatam, vale a ordem em que o navegador as lista (por isso vale preencher a lista acima).
+export function ordenarVozes(
+  vozes: VozInfo[],
+  preferidas: string[] = VOZES_PREFERIDAS,
+  evitadas: string[] = VOZES_EVITADAS
+): VozInfo[] {
+  const contem = (nome: string, trecho: string) => nome.toLowerCase().includes(trecho.toLowerCase());
+  const pontos = (v: VozInfo) => {
+    const lang = v.lang.toLowerCase().replace("_", "-");
+    if (!lang.startsWith("pt")) return null;
+    let p = lang === "pt-br" ? 10 : 0;
+    if (/natural/i.test(v.name)) p += 7;
+    else if (v.localService) p += 5;
+    if (/google/i.test(v.name)) p -= 3;
+    const i = preferidas.findIndex((x) => contem(v.name, x));
+    if (i >= 0) p += 100 - i * 10; // quem está no topo da sua lista vence
+    if (evitadas.some((x) => contem(v.name, x))) p -= 200;
+    return p;
+  };
+  return vozes
+    .map((v) => ({ v, p: pontos(v) }))
+    .filter((x): x is { v: VozInfo; p: number } => x.p !== null)
+    .sort((a, b) => b.p - a.p)
+    .map((x) => x.v);
 }
 
 let token = 0;
 let bloqueada = false;
-const emUso = new Set<SpeechSynthesisUtterance>(); // evita que o navegador descarte a fala no meio
+let preferida: string | undefined; // voiceURI da voz que já funcionou (a voz padrão do navegador nunca é gravada aqui)
+let ultimaVozAvisada: string | undefined;
+const vozesRuins = new Set<string>();
+
+export function reiniciarMemoriaDeVoz(): void {
+  preferida = undefined;
+  ultimaVozAvisada = undefined;
+  vozesRuins.clear();
+  bloqueada = false;
+}
 
 // Chrome, Edge e Safari só deixam o site falar depois de um clique ou toque do usuário na página.
 // Quando se chega ao chat clicando em um perfil na tela de login, essa condição já foi cumprida.
@@ -156,39 +279,122 @@ export function vozBloqueada(): boolean {
   return bloqueada;
 }
 
-export function pararFala(): void {
+export function pararFala(motor: Motor | null = motorDoNavegador()): void {
   token++;
-  if (vozSuportada()) window.speechSynthesis.cancel();
+  motor?.cancelar();
+}
+
+function aguardarVozes(motor: Motor, ms: number): Promise<void> {
+  if (motor.vozes().length > 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    let remover = () => {};
+    const limite = setTimeout(() => {
+      remover();
+      resolve();
+    }, ms);
+    remover = motor.aoMudarVozes(() => {
+      if (motor.vozes().length > 0) {
+        clearTimeout(limite);
+        remover();
+        resolve();
+      }
+    });
+  });
+}
+
+type ResultadoTrecho = "ok" | "falhou" | "bloqueada" | "cancelada";
+
+function falarTrecho(motor: Motor, trecho: string, voz: VozInfo | null, op: Required<OpcoesVoz>): Promise<ResultadoTrecho> {
+  return new Promise((resolve) => {
+    const t0 = Date.now();
+    let iniciou = false;
+    let fechado = false;
+    const fechar = (r: ResultadoTrecho) => {
+      if (fechado) return;
+      fechado = true;
+      clearTimeout(vigia);
+      clearTimeout(limite);
+      resolve(r);
+    };
+    // Se o áudio não começar a tempo, a voz travou: cancela e deixa o chamador tentar outra.
+    const vigia = setTimeout(() => {
+      if (!iniciou) {
+        motor.cancelar();
+        fechar("falhou");
+      }
+    }, op.esperaInicioMs);
+    // Se o navegador nunca avisar o fim, não deixamos a tela presa.
+    const limite = setTimeout(() => fechar(iniciou ? "ok" : "falhou"), 4000 + trecho.length * 120);
+
+    motor.falar(trecho, voz, {
+      onstart: () => {
+        iniciou = true;
+        clearTimeout(vigia);
+      },
+      onend: () => {
+        // Voz muda costuma "terminar" na hora, sem falar nada: duração absurdamente curta = falha.
+        const duracao = Date.now() - t0;
+        fechar(duracao < Math.min(400, trecho.length * op.fatorMinimo) ? "falhou" : "ok");
+      },
+      onerror: (erro) =>
+        fechar(erro === "not-allowed" ? "bloqueada" : erro === "canceled" || erro === "interrupted" ? "cancelada" : "falhou"),
+    });
+  });
 }
 
 // Fala o texto e resolve quando termina (ou quando pararFala() é chamada).
-export async function falarEmVoz(texto: string): Promise<void> {
-  if (!vozSuportada()) return;
+export async function falarEmVoz(
+  texto: string,
+  motor: Motor | null = motorDoNavegador(),
+  opcoes: OpcoesVoz = {}
+): Promise<void> {
+  if (!motor) return;
+  const op = { esperaVozesMs: 2500, esperaInicioMs: 3500, fatorMinimo: 8, ...opcoes };
   const meu = ++token;
   bloqueada = false;
-  const voz = escolherVoz();
 
-  for (const trecho of dividirEmTrechos(textoParaFala(texto))) {
-    if (token !== meu) return;
-    await new Promise<void>((resolve) => {
-      const u = new SpeechSynthesisUtterance(trecho);
-      u.lang = "pt-BR";
-      if (voz) u.voice = voz;
-      // Segurança: se o navegador não avisar o fim, não deixamos a tela presa.
-      const limite = setTimeout(resolve, 4000 + trecho.length * 120);
-      const fim = () => {
-        clearTimeout(limite);
-        emUso.delete(u);
-        resolve();
-      };
-      u.onend = fim;
-      u.onerror = (ev) => {
-        if (ev.error === "not-allowed") bloqueada = true;
-        fim();
-      };
-      emUso.add(u);
-      window.speechSynthesis.speak(u);
-    });
+  await aguardarVozes(motor, op.esperaVozesMs);
+  if (token !== meu) return;
+
+  const candidatas = ordenarVozes(motor.vozes())
+    .filter((v) => !vozesRuins.has(v.voiceURI))
+    .slice(0, 3);
+  let fila: (VozInfo | null)[] = [...candidatas, null]; // null = voz padrão do navegador, o último recurso
+  if (preferida !== undefined) {
+    const alvo = fila.find((v) => v?.voiceURI === preferida);
+    if (alvo !== undefined) fila = [alvo, ...fila.filter((v) => v !== alvo)];
+  }
+
+  for (const trecho of dividirEmTrechos(textoParaFala(texto), 160)) {
+    let falou = false;
+    for (const voz of [...fila]) {
+      if (token !== meu) return;
+      const r = await falarTrecho(motor, trecho, voz, op);
+      if (token !== meu) return;
+
+      if (r === "ok") {
+        const nomeUsado = voz?.name ?? "voz padrão do navegador";
+        if (nomeUsado !== ultimaVozAvisada) {
+          console.info(`[voz] usando: ${nomeUsado}`);
+          ultimaVozAvisada = nomeUsado;
+        }
+        preferida = voz ? voz.voiceURI : undefined; // a voz padrão nunca vira "preferida"
+        fila = [voz, ...fila.filter((v) => v !== voz)];
+        falou = true;
+        break;
+      }
+      if (r === "bloqueada") {
+        bloqueada = true;
+        return;
+      }
+      if (voz) vozesRuins.add(voz.voiceURI);
+      console.warn(`[voz] sem áudio com "${voz?.name ?? "voz padrão"}". Tentando a próxima.`);
+      fila = fila.filter((v) => v !== voz);
+    }
+    if (!falou) {
+      console.warn("[voz] nenhuma voz conseguiu falar. Seguindo só com texto.");
+      return;
+    }
   }
 }
 

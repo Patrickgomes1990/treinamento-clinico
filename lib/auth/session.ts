@@ -1,15 +1,17 @@
 import { redirect } from "next/navigation";
 import { mockAuth } from "./mock-auth";
+import { oidcAuth } from "./oidc-auth";
+import { homeFor } from "./rotas";
 import type { AuthProvider, Role, User } from "./types";
 
-// Para trocar pelo login real, aponte para outro provider aqui.
-export const auth: AuthProvider = mockAuth;
+export { homeFor };
 
-export function homeFor(role: Role): string {
-  if (role === "gestor") return "/gestor";
-  if (role === "admin") return "/admin";
-  return "/";
+// AUTH_MODE=oidc usa o Keycloak. Qualquer outro valor (ou ausente) usa o login simulado.
+export function modoOidc(): boolean {
+  return process.env.AUTH_MODE === "oidc";
 }
+
+export const auth: AuthProvider = modoOidc() ? oidcAuth : mockAuth;
 
 // Use no início de TODA página restrita.
 export async function requireUser(): Promise<User> {

@@ -1,0 +1,240 @@
+{
+  "realm": "treinamento",
+  "displayName": "Treinamento em Pesquisa Clínica",
+  "enabled": true,
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "bruteForceProtected": true,
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "pt-BR",
+    "en"
+  ],
+  "defaultLocale": "pt-BR",
+  "roles": {
+    "realm": [
+      {
+        "name": "aluno",
+        "description": "Aluno do treinamento"
+      },
+      {
+        "name": "gestor",
+        "description": "Gestor da empresa cliente"
+      },
+      {
+        "name": "admin",
+        "description": "Administrador da plataforma"
+      }
+    ]
+  },
+  "groups": [
+    {
+      "name": "alfa",
+      "path": "/alfa"
+    },
+    {
+      "name": "beta",
+      "path": "/beta"
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "treinamento-clinico",
+      "name": "Plataforma de Treinamento",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "dev-secret-troque-em-producao",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/api/auth/callback"
+      ],
+      "webOrigins": [
+        "http://localhost:3000"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3000/login"
+      },
+      "protocolMappers": [
+        {
+          "name": "perfis-no-token",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "multivalued": "true",
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "empresa-no-token",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "full.path": "true",
+            "claim.name": "groups",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "ana",
+      "email": "ana@alfa.example",
+      "firstName": "Ana",
+      "lastName": "Souza",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Treino@2026",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "aluno"
+      ],
+      "groups": [
+        "/alfa"
+      ]
+    },
+    {
+      "username": "diego",
+      "email": "diego@alfa.example",
+      "firstName": "Diego",
+      "lastName": "Martins",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Treino@2026",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "aluno"
+      ],
+      "groups": [
+        "/alfa"
+      ]
+    },
+    {
+      "username": "carlos",
+      "email": "carlos@alfa.example",
+      "firstName": "Carlos",
+      "lastName": "Lima",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Treino@2026",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "gestor"
+      ],
+      "groups": [
+        "/alfa"
+      ]
+    },
+    {
+      "username": "bruno",
+      "email": "bruno@beta.example",
+      "firstName": "Bruno",
+      "lastName": "Alves",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Treino@2026",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "aluno"
+      ],
+      "groups": [
+        "/beta"
+      ]
+    },
+    {
+      "username": "elisa",
+      "email": "elisa@beta.example",
+      "firstName": "Elisa",
+      "lastName": "Prado",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Treino@2026",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "aluno"
+      ],
+      "groups": [
+        "/beta"
+      ]
+    },
+    {
+      "username": "beatriz",
+      "email": "beatriz@beta.example",
+      "firstName": "Beatriz",
+      "lastName": "Rocha",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Treino@2026",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "gestor"
+      ],
+      "groups": [
+        "/beta"
+      ]
+    },
+    {
+      "username": "plataforma",
+      "email": "admin@plataforma.example",
+      "firstName": "Administrador",
+      "lastName": "da Plataforma",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Treino@2026",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "admin"
+      ]
+    }
+  ]
+}

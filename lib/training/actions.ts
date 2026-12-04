@@ -1,8 +1,9 @@
 "use server";
 
 import { requireRole } from "@/lib/auth/session";
+import { responderPergunta } from "@/lib/tutor/servico";
 import { paraPublico } from "./content";
-import { moduloLiberado, perguntarAoMaterialDoAluno, submeterProva, type ResultadoProva } from "./service";
+import { moduloLiberado, submeterProva, type ResultadoProva } from "./service";
 import type { ModuloPublico } from "./types";
 
 // Server Actions são endpoints públicos: toda ação confere o perfil e a
@@ -19,8 +20,10 @@ export async function enviarProva(moduloId: string, respostas: number[]): Promis
   return submeterProva(user, String(moduloId), respostas);
 }
 
-export async function perguntarAoMaterial(texto: string): Promise<{ resposta: string }> {
+export async function perguntarAoMaterial(
+  texto: string
+): Promise<{ resposta: string; fontes: { titulo: string; detalhe: string }[] }> {
   const user = await requireRole("aluno");
-  const r = perguntarAoMaterialDoAluno(user, String(texto ?? ""));
-  return { resposta: r.resposta };
+  const r = await responderPergunta(user, String(texto ?? ""));
+  return { resposta: r.texto, fontes: r.fontes };
 }

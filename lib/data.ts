@@ -1,9 +1,10 @@
-import { companies, users } from "@/data/mock-db";
+import { companies } from "@/data/mock-db";
+import { listarUsuarios } from "@/lib/auth/usuarios";
 import type { Company, User } from "@/lib/auth/types";
 
 // Regra de ouro: toda consulta recebe QUEM está pedindo e filtra por isso.
 // O isolamento entre empresas fica aqui, na camada de dados, e não na tela.
-// No banco real, o mesmo princípio vira "row-level security" no PostgreSQL.
+// No banco de produção, o mesmo princípio vira "row-level security" no PostgreSQL.
 
 export function companyName(id: string | null): string {
   if (id === null) return "Plataforma";
@@ -11,11 +12,13 @@ export function companyName(id: string | null): string {
 }
 
 export function usersVisibleTo(viewer: User): User[] {
-  if (viewer.role === "admin") return users;
+  const todos = listarUsuarios();
+  if (viewer.role === "admin") return todos;
   if (viewer.role === "gestor") {
-    return users.filter((u) => u.companyId === viewer.companyId);
+    // Sem empresa, o gestor não vê ninguém (nunca "casa" com os usuários sem empresa).
+    return viewer.companyId === null ? [] : todos.filter((u) => u.companyId === viewer.companyId);
   }
-  return users.filter((u) => u.id === viewer.id);
+  return todos.filter((u) => u.id === viewer.id);
 }
 
 export function companiesVisibleTo(viewer: User): Company[] {

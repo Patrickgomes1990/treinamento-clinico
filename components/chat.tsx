@@ -20,7 +20,8 @@ import {
 type Item =
   | { id: string; tipo: "tutor"; titulo?: string; texto: string }
   | { id: string; tipo: "aluno"; texto: string }
-  | { id: string; tipo: "resultado"; resultado: Resultado };
+  | { id: string; tipo: "resultado"; resultado: Resultado }
+  | { id: string; tipo: "fontes"; fontes: { titulo: string; detalhe: string }[] };
 
 // Em que ponto da conversa o aluno está. Define quais botões aparecem.
 type Etapa =
@@ -48,6 +49,7 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
   const [aguardandoToque, setAguardandoToque] = useState(false);
   const [ouvindo, setOuvindo] = useState(false);
   const [falandoVoz, setFalandoVoz] = useState(false);
+  const [pensando, setPensando] = useState(false);
   const [suporte, setSuporte] = useState({ voz: false, mic: false });
 
   const trilha = useRef<ItemTrilha[]>(trilhaInicial);
@@ -56,6 +58,8 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
   const fimRef = useRef<HTMLDivElement>(null);
   const vozRef = useRef(true); // espelho de vozOn para uso dentro de funções assíncronas
   const avisouBloqueio = useRef(false);
+  const paradaPendente = useRef<number | undefined>(undefined);
+  const ultimaFala = useRef<{ texto: string; titulo?: string } | null>(null);
   const etapaRef = useRef<Etapa>(etapa);
   const reconhecedor = useRef<Reconhecedor | null>(null);
   const avisouMic = useRef(false);
@@ -67,8 +71,9 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
 
   // Escreve a fala da tutora palavra por palavra e, com a voz ligada, também a lê em voz alta.
   // Devolve false se a conversa foi reiniciada no meio.
-  async function falar(texto: string, exec: number, titulo?: string): Promise<boolean> {
+  async function falar(texto: string, exec: number, titulo?: string, aoDigitar?: () => void): Promise<boolean> {
     const id = novoId();
+    ultimaFala.current = { texto, titulo }; // guardada para o pedido "repita"
     setItens((p) => [...p, { id, tipo: "tutor", titulo, texto: "" }]);
 
     const emVoz = vozRef.current ? falarEmVoz(titulo ? `${titulo}. ${texto}` : texto) : null;
@@ -83,6 +88,7 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
       if (parte.trim()) await pausa(12);
     }
 
+    aoDigitar?.();
     if (emVoz) {
       await emVoz; // os botões só aparecem depois que ela termina de falar (ou ao "Pular a fala")
       setFalandoVoz(false);
@@ -103,6 +109,7 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
 
   async function iniciar() {
     silenciar();
+    setPensando(false);
     const exec = ++execucao.current;
     setItens([]);
     setInput("");
@@ -238,13 +245,36 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
     setEtapa({ nome: "falando" });
 
     let resposta: string;
+    let fontes: { titulo: string; detalhe: string }[] = [];
+    setPensando(true);
     try {
-      resposta = (await perguntarAoMaterial(texto)).resposta;
+      const r = await perguntarAoMaterial(texto);
+      resposta = r.resposta;
+      fontes = r.fontes;
     } catch {
       resposta = "Não consegui consultar o material agora. Tente de novo em instantes.";
     }
+    setPensando(false);
     if (execucao.current !== exec) return;
-    if (await falar(resposta, exec)) setEtapa(voltar);
+    const mostrarFontes = () => {
+      if (fontes.length > 0) setItens((p) => [...p, { id: novoId(), tipo: "fontes", fontes }]);
+    };
+    if (await falar(resposta, exec, undefined, mostrarFontes)) setEtapa(voltar);
+  }
+
+  // Repete a última fala da tutora (aula, resposta ou questão), por texto ou por voz.
+  async function repetir(pedido: string) {
+    const ultima = ultimaFala.current;
+    const exec = execucao.current;
+    const voltar = etapaRef.current;
+    setInput("");
+    setItens((p) => [...p, { id: novoId(), tipo: "aluno", texto: pedido }]);
+    if (!ultima) {
+      avisar("Ainda não tenho nada para repetir.");
+      return;
+    }
+    setEtapa({ nome: "falando" });
+    if (await falar(ultima.texto, exec, ultima.titulo)) setEtapa(voltar);
   }
 
   function enviar(e: FormEvent) {
@@ -252,6 +282,10 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
     const texto = input.trim();
     if (!texto || !podePerguntar) return;
     perguntarTexto(texto);
+        if (interpretarComando(texto) === "repetir") {
+      repetir(texto);
+      return;
+    }
   }
 
   // Comandos curtos por voz equivalem aos botões da etapa atual.
@@ -289,6 +323,10 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
     if (e.nome === "falando") return;
 
     if (e.nome === "prova") {
+      if (interpretarComando(texto) === "repetir") {
+        fazerQuestao(e.modulo, e.q, e.respostas, execucao.current); // lê a questão e as alternativas de novo
+        return;
+      }
       const indice = interpretarAlternativa(texto, e.modulo.questoes[e.q].opcoes.length);
       if (indice === null) avisar(`Não entendi a alternativa (ouvi: "${texto}"). Diga apenas a letra, por exemplo: letra B.`);
       else responder(indice);
@@ -296,8 +334,12 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
     }
 
     const cmd = interpretarComando(texto);
-    if (cmd && executarComando(cmd, e)) return;
-    perguntarTexto(texto);
+      if (cmd === "repetir") {
+      repetir(texto);
+      return;
+    }
+      if (cmd && executarComando(cmd, e)) return;
+      perguntarTexto(texto);
   }
 
   function alternarVoz() {
@@ -388,11 +430,16 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
 
   // Detecta o que o navegador oferece (só no cliente, para não divergir do HTML do servidor).
   useEffect(() => {
+    window.clearTimeout(paradaPendente.current);
     setSuporte({ voz: vozSuportada(), mic: reconhecimentoSuportado() });
     if (vozSuportada()) window.speechSynthesis.getVoices(); // dispara o carregamento da lista de vozes
     return () => {
-      pararFala();
-      reconhecedor.current?.abort();
+      // Em desenvolvimento o React desmonta e remonta o componente de propósito. Só paramos
+      // a voz se ele NÃO voltar logo em seguida (saída real da página).
+      paradaPendente.current = window.setTimeout(() => {
+        pararFala();
+        reconhecedor.current?.abort();
+      }, 150);
     };
   }, []);
 
@@ -484,8 +531,17 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
                 </div>
               );
             }
+            if (it.tipo === "fontes") {
+              return (
+                <p key={it.id} className="max-w-[40rem] text-xs leading-relaxed text-neutral-500">
+                  Fontes: {it.fontes.map((f) => `${f.titulo} (${f.detalhe})`).join("; ")}
+                </p>
+              );
+            }
             return <CartaoResultado key={it.id} r={it.resultado} />;
           })}
+
+          {pensando && <p className="animate-pulse text-[15px] text-neutral-500">Clara está consultando o material...</p>}
 
           {aguardandoToque && (
             <p className="animate-pulse text-[15px] text-neutral-500">

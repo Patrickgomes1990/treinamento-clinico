@@ -1,0 +1,15 @@
+# Keycloak local para desenvolvimento (NÃO use esta configuração em produção).
+# Subir:     docker compose up -d
+# Ver log:   docker compose logs -f keycloak
+# Apagar tudo e recomeçar do zero:   docker compose down
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.1
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./keycloak/realm-treinamento.json:/opt/keycloak/data/import/realm-treinamento.json:ro
