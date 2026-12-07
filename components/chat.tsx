@@ -281,11 +281,11 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
     e.preventDefault();
     const texto = input.trim();
     if (!texto || !podePerguntar) return;
-    perguntarTexto(texto);
-        if (interpretarComando(texto) === "repetir") {
+    if (interpretarComando(texto) === "repetir") {
       repetir(texto);
       return;
     }
+    perguntarTexto(texto);
   }
 
   // Comandos curtos por voz equivalem aos botões da etapa atual.
@@ -334,12 +334,12 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
     }
 
     const cmd = interpretarComando(texto);
-      if (cmd === "repetir") {
+    if (cmd === "repetir") {
       repetir(texto);
       return;
     }
-      if (cmd && executarComando(cmd, e)) return;
-      perguntarTexto(texto);
+    if (cmd && executarComando(cmd, e)) return;
+    perguntarTexto(texto);
   }
 
   function alternarVoz() {

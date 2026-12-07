@@ -111,12 +111,12 @@ export function interpretarAlternativa(transcricao: string, quantidade: number):
   return indice !== undefined && indice < quantidade ? indice : null;
 }
 
-export type Comando = "avancar" | "rever" | "refazer"| "repetir";
+export type Comando = "avancar" | "rever" | "refazer" | "repetir";
 
 // Comandos curtos para navegar só com a voz ("continuar", "rever a aula", "refazer").
 export function interpretarComando(transcricao: string): Comando | null {
   const t = normalizar(transcricao);
-    if (t.split(" ").filter(Boolean).length > 6) return null;
+  if (t.split(" ").filter(Boolean).length > 6) return null;
   // "refazer a avaliação" / "tentar de novo" (vem ANTES do pedido para repetir a fala)
   if (
     /\b(refazer|refaca|tentar de novo|nova tentativa)\b/.test(t) ||
@@ -221,7 +221,7 @@ export function motorDoNavegador(): Motor | null {
 // Para ver os nomes que existem no seu navegador: F12 > Console, e rode
 //   speechSynthesis.getVoices().map(v => v.name)
 // Exemplo: ["Francisca", "Google", "Maria"]
-export const VOZES_PREFERIDAS: string[] = ["Francisca", "Google", "Maria"];
+export const VOZES_PREFERIDAS: string[] = [];
 // Vozes que você quer evitar (por exemplo, masculinas). Só entram se nenhuma outra funcionar.
 // Exemplo: ["Daniel", "Antonio", "Felipe"]
 export const VOZES_EVITADAS: string[] = [];
