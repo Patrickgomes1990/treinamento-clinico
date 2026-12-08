@@ -221,10 +221,15 @@ export function motorDoNavegador(): Motor | null {
 // Para ver os nomes que existem no seu navegador: F12 > Console, e rode
 //   speechSynthesis.getVoices().map(v => v.name)
 // Exemplo: ["Francisca", "Google", "Maria"]
-export const VOZES_PREFERIDAS: string[] = [];
+// Padrão: vozes femininas conhecidas em português do Brasil (a tutora é a Clara).
+// Windows/Edge: Francisca, Thalita, Brenda, Giovanna, Leticia, Manuela, Yara, Maria. Chrome: "Google". macOS: Luciana.
+export const VOZES_PREFERIDAS: string[] = [
+  "Francisca", "Thalita", "Brenda", "Giovanna", "Leticia", "Manuela", "Yara", "Google", "Maria", "Luciana", "Vitoria",
+];
 // Vozes que você quer evitar (por exemplo, masculinas). Só entram se nenhuma outra funcionar.
 // Exemplo: ["Daniel", "Antonio", "Felipe"]
-export const VOZES_EVITADAS: string[] = [];
+// Padrão: vozes masculinas conhecidas. Só entram se nenhuma outra voz funcionar.
+export const VOZES_EVITADAS: string[] = ["Daniel", "Antonio", "Felipe", "Donato", "Fabio", "Humberto", "Julio", "Nicolau", "Valerio"];
 
 // Sem preferências, a ordem é: pt-BR; neurais (Edge); instaladas no computador; "Google" (de rede) por último.
 // Quando duas vozes empatam, vale a ordem em que o navegador as lista (por isso vale preencher a lista acima).
