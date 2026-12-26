@@ -272,6 +272,9 @@ Currently expanding my technical expertise toward:
 [GitHub](https://github.com/Patrickgomes1990)  
 [LinkedIn](https://www.linkedin.com/)
 
+## System Architecture
+
+[View editable architecture diagrams](docs/architecture/clinical-training-architecture.drawio)
 ---
 
 *This project is an independent technical portfolio initiative focused on exploring the engineering principles behind enterprise-oriented Generative AI applications.*

@@ -1,3 +1,5 @@
+
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { companies, users } from "@/data/mock-db";
 import { signInAs } from "@/lib/auth/actions";
@@ -19,7 +21,8 @@ const MENSAGENS: Record<string, string> = {
     "Sua conta não tem um perfil de acesso (aluno, gestor ou administrador). Fale com o administrador da sua empresa.",
   "sem-empresa":
     "Sua conta não está associada a nenhuma empresa cadastrada. Fale com o administrador da sua empresa.",
-  "empresa-ambigua": "Sua conta está associada a mais de uma empresa. Fale com o administrador da plataforma.",
+  "empresa-ambigua":
+    "Sua conta está associada a mais de uma empresa. Fale com o administrador da plataforma.",
 };
 
 function Orbe({ tamanho }: { tamanho: string }) {
@@ -28,21 +31,48 @@ function Orbe({ tamanho }: { tamanho: string }) {
       aria-hidden="true"
       className={`${tamanho} rounded-full shadow-[0_8px_30px_rgba(91,124,240,0.35)]`}
       style={{
-        background: "radial-gradient(ellipse at 50% 0%, #5b7cf0 0%, #7f98f4 40%, #b9c6fa 75%, #d3dbfc 100%)",
+        background:
+          "radial-gradient(ellipse at 50% 0%, #5b7cf0 0%, #7f98f4 40%, #b9c6fa 75%, #d3dbfc 100%)",
       }}
     />
   );
 }
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ erro?: string }> }) {
+export default function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ erro?: string }>;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-dvh flex items-center justify-center text-sm text-neutral-500">
+          Carregando página de login...
+        </div>
+      }
+    >
+      <LoginContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function LoginContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ erro?: string }>;
+}) {
   const atual = await auth.currentUser();
+
   if (atual) redirect(homeFor(atual.role));
 
   const { erro } = await searchParams;
   const mensagem = erro ? MENSAGENS[erro] : undefined;
 
   const aviso = mensagem ? (
-    <p role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-relaxed text-red-800">
+    <p
+      role="alert"
+      className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-relaxed text-red-800"
+    >
       {mensagem}
     </p>
   ) : null;
@@ -55,7 +85,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <div className="flex justify-center">
             <Orbe tamanho="size-24" />
           </div>
-          <h1 className="mt-8 text-center text-xl font-semibold">Treinamento em Pesquisa Clínica</h1>
+          <h1 className="mt-8 text-center text-xl font-semibold">
+            Treinamento em Pesquisa Clínica
+          </h1>
           <p className="mt-2 text-center text-sm leading-relaxed text-neutral-500">
             Entre com a conta da sua empresa para continuar o seu treinamento.
           </p>
@@ -73,8 +105,14 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
   // Login simulado (desenvolvimento sem Keycloak)
   const grupos = [
-    ...companies.map((c) => ({ titulo: c.name, usuarios: users.filter((u) => u.companyId === c.id) })),
-    { titulo: "Plataforma", usuarios: users.filter((u) => u.companyId === null) },
+    ...companies.map((c) => ({
+      titulo: c.name,
+      usuarios: users.filter((u) => u.companyId === c.id),
+    })),
+    {
+      titulo: "Plataforma",
+      usuarios: users.filter((u) => u.companyId === null),
+    },
   ];
 
   return (
@@ -83,7 +121,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="flex justify-center">
           <Orbe tamanho="size-20" />
         </div>
-        <h1 className="mt-6 text-center text-xl font-semibold">Treinamento em Pesquisa Clínica</h1>
+        <h1 className="mt-6 text-center text-xl font-semibold">
+          Treinamento em Pesquisa Clínica
+        </h1>
         <p className="mt-2 text-center text-sm leading-relaxed text-neutral-500">
           Login simulado. Escolha um perfil para entrar como se tivesse vindo do login corporativo (SSO) da empresa.
         </p>
@@ -92,7 +132,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="mt-8 space-y-6">
           {grupos.map((g) => (
             <section key={g.titulo}>
-              <h2 className="mb-2 text-sm font-medium text-neutral-500">{g.titulo}</h2>
+              <h2 className="mb-2 text-sm font-medium text-neutral-500">
+                {g.titulo}
+              </h2>
               <div className="space-y-2">
                 {g.usuarios.map((u) => (
                   <form key={u.id} action={signInAs}>
@@ -102,10 +144,16 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
                       className="flex w-full items-center justify-between gap-3 rounded-xl border border-neutral-200 px-4 py-3 text-left hover:border-blue-400 hover:bg-blue-50"
                     >
                       <span className="min-w-0">
-                        <span className="block truncate text-[15px] font-medium">{u.name}</span>
-                        <span className="block truncate text-sm text-neutral-500">{u.email}</span>
+                        <span className="block truncate text-[15px] font-medium">
+                          {u.name}
+                        </span>
+                        <span className="block truncate text-sm text-neutral-500">
+                          {u.email}
+                        </span>
                       </span>
-                      <span className="shrink-0 text-sm text-neutral-600">{papel[u.role]}</span>
+                      <span className="shrink-0 text-sm text-neutral-600">
+                        {papel[u.role]}
+                      </span>
                     </button>
                   </form>
                 ))}

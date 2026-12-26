@@ -8,6 +8,14 @@
     "start": "next start",
     "lint": "eslint"
   },
+"scripts": {
+  "dev": "next dev",
+  "build": "next build",
+  "start": "next start",
+  "lint": "eslint",
+  "test": "vitest run",
+  "test:watch": "vitest"
+},
   "dependencies": {
     "next": "16.4.5",
     "react": "19.3.0",
@@ -22,6 +30,7 @@
     "eslint-config-next": "16.4.5",
     "pdfjs-dist": "^6.5.438",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.7"
   }
 }

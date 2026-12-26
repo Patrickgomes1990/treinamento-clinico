@@ -45,6 +45,6 @@ export function buscarTrechos(trechos: Trecho[], pergunta: string, k = 5): Achad
   const minimo = consulta.length === 1 ? 1 : 2;
   return achados
     .filter((a) => a.casadas >= minimo)
-    .sort((x, y) => y.casadas - x.casadas || y.pontos - x.pontos)
+    .sort((x, y) => y.pontos - x.pontos || y.casadas - x.casadas)
     .slice(0, k);
 }

@@ -1,8 +1,18 @@
+
+import { Suspense } from "react";
 import UserBar from "@/components/user-bar";
 import { requireRole } from "@/lib/auth/session";
 import { companiesVisibleTo, usersVisibleTo } from "@/lib/data";
 
-export default async function AdminPage() {
+export default function AdminPage() {
+  return (
+    <Suspense fallback={<p className="p-8">Carregando administração...</p>}>
+      <AdminContent />
+    </Suspense>
+  );
+}
+
+async function AdminContent() {
   const user = await requireRole("admin");
   const empresas = companiesVisibleTo(user);
   const todos = usersVisibleTo(user);
@@ -12,7 +22,9 @@ export default async function AdminPage() {
       <main className="mx-auto max-w-3xl px-4 py-8">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h1 className="text-xl font-semibold">Administração da plataforma</h1>
+            <h1 className="text-xl font-semibold">
+              Administração da plataforma
+            </h1>
             <p className="mt-1 text-sm text-neutral-500">
               {empresas.length} empresas clientes, {todos.length} usuários
             </p>
@@ -35,8 +47,12 @@ export default async function AdminPage() {
                       className="flex items-center justify-between gap-3 px-4 py-3"
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-[15px] font-medium">{u.name}</p>
-                        <p className="truncate text-sm text-neutral-500">{u.email}</p>
+                        <p className="truncate text-[15px] font-medium">
+                          {u.name}
+                        </p>
+                        <p className="truncate text-sm text-neutral-500">
+                          {u.email}
+                        </p>
                       </div>
                       <span className="shrink-0 text-sm text-neutral-600">
                         {u.role === "gestor" ? "Gestor" : "Aluno"}

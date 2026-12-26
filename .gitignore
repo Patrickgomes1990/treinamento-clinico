@@ -45,3 +45,5 @@ next-env.d.ts
 
 # banco de dados local
 /data/app.db*
+
+treinamento-clinico.zip

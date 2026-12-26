@@ -93,20 +93,25 @@ export function parseDocumento(md: string, arquivo: string): { doc: Documento; t
 
 const DIR = path.join(process.cwd(), "content", "documentos");
 
-export function carregarDocumentos(dir: string = DIR): { doc: Documento; trechos: Trecho[] }[] {
-  if (!existsSync(dir)) return [];
-  const itens = readdirSync(dir)
+export function carregarDocumentos(): { doc: Documento; trechos: Trecho[] }[] {
+  if (!existsSync(DIR)) return [];
+
+  const itens = readdirSync(DIR)
     .filter((f) => f.endsWith(".md") && f.toUpperCase() !== "LEIA-ME.MD")
     .sort()
-    .map((f) => parseDocumento(readFileSync(path.join(dir, f), "utf8"), f));
+    .map((f) => parseDocumento(readFileSync(path.join(DIR, f), "utf8"), f));
+
   const ids = new Set<string>();
+
   for (const { doc } of itens) {
-    if (ids.has(doc.id)) throw new Error(`Dois documentos com o mesmo id: "${doc.id}".`);
+    if (ids.has(doc.id)) {
+      throw new Error(`Dois documentos com o mesmo id: "${doc.id}".`);
+    }
     ids.add(doc.id);
   }
+
   return itens;
 }
-
 // As aulas dos módulos também são fonte de consulta (e de citação).
 export function trechosDoModulo(m: Modulo): Trecho[] {
   const trechos: Trecho[] = [];
