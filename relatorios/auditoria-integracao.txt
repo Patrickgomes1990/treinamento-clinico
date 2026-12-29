@@ -1,0 +1,219 @@
+﻿AUDITORIA TECNICA - TREINAMENTO CLINICO
+Data: 2026-12-29 16:38:21
+Projeto: C:\projetos\treinamento-clinico
+
+========== 1. ESTRUTURA ==========
+
+### Docker e configuracao
+docker-compose.yml
+package-lock.json
+package.json
+tsconfig.json
+.postman\resources.yaml
+keycloak\realm-treinamento.json
+postman\collections\New Collection\.resources\definition.yaml
+postman\globals\workspace.globals.yaml
+
+### Codigo Java
+services\document-processor\DocumentoEnviadoConsumer.java
+services\document-processor\pom.xml
+services\document-processor\.mvn\wrapper\maven-wrapper.properties
+services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\DocumentProcessorApplication.java
+services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\config\KafkaErrorConfig.java
+services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\consumer\DocumentoEnviadoConsumer.java
+services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\event\DocumentoEnviadoEvent.java
+services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\service\DocumentoProcessorService.java
+services\document-processor\src\main\resources\application.properties
+services\document-processor\src\test\java\com\treinamentoclinico\documentprocessor\DocumentProcessorApplicationTests.java
+
+### Terraform
+infrastructure\terraform\.terraform.lock.hcl
+infrastructure\terraform\iam.tf
+infrastructure\terraform\main.tf
+infrastructure\terraform\outputs.tf
+infrastructure\terraform\providers.tf
+infrastructure\terraform\variables.tf
+
+### Codigo RAG e Kafka
+lib\data.ts
+lib\voz.ts
+lib\auth\actions.ts
+lib\auth\fluxo.ts
+lib\auth\jwt.ts
+lib\auth\mock-auth.ts
+lib\auth\oidc-auth.ts
+lib\auth\oidc.ts
+lib\auth\rotas.ts
+lib\auth\session.ts
+lib\auth\types.ts
+lib\auth\usuarios.ts
+lib\conhecimento\busca.ts
+lib\conhecimento\documentos.ts
+lib\conhecimento\texto.ts
+lib\conhecimento\tipos.ts
+lib\kafka\producer.ts
+lib\training\actions.ts
+lib\training\busca.ts
+lib\training\content.ts
+lib\training\csv.ts
+lib\training\db.ts
+lib\training\grade.ts
+lib\training\parse-module.ts
+lib\training\relatorio.ts
+lib\training\service.ts
+lib\training\tentativas.ts
+lib\training\trilha.ts
+lib\training\types.ts
+lib\tutor\claude.ts
+lib\tutor\limites.ts
+lib\tutor\mock-tutor.ts
+lib\tutor\prompt.ts
+lib\tutor\servico.ts
+lib\tutor\types.ts
+
+### Testes
+tests\rag\busca.test.ts
+
+========== 2. DOCKER ==========
+docker-compose.yml encontrado.
+services:
+kafka:
+image: apache/kafka:4.1.1
+container_name: treinamento-clinico-kafka
+volumes:
+restart: unless-stopped
+postgres:
+image: postgres:18
+container_name: treinamento-clinico-postgres
+volumes:
+healthcheck:
+restart: unless-stopped
+volumes:
+kafka_data:
+postgres_data:
+
+Servicos reconhecidos pelo Docker Compose:
+postgres
+kafka
+
+Estado atual dos containers:
+NAME                             SERVICE    STATE
+treinamento-clinico-kafka        kafka      running
+treinamento-clinico-keycloak-1   keycloak   running
+treinamento-clinico-postgres     postgres   running
+
+========== 3. KAFKA E JAVA ==========
+
+### Integracao Kafka e processamento Java
+Arquivo: services\document-processor\DocumentoEnviadoConsumer.java | Linha: 3 | Padrao: DocumentoEnviadoEvent
+Arquivo: services\document-processor\DocumentoEnviadoConsumer.java | Linha: 17 | Padrao: @KafkaListener
+Arquivo: services\document-processor\DocumentoEnviadoConsumer.java | Linha: 23 | Padrao: DocumentoEnviadoEvent
+Arquivo: services\document-processor\DocumentoEnviadoConsumer.java | Linha: 25 | Padrao: DocumentoEnviadoEvent
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\config\KafkaErrorConfig.java | Linha: 8 | Padrao: KafkaProducer
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\config\KafkaErrorConfig.java | Linha: 9 | Padrao: KafkaTemplate
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\config\KafkaErrorConfig.java | Linha: 55 | Padrao: KafkaProducer
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\config\KafkaErrorConfig.java | Linha: 58 | Padrao: KafkaTemplate
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\config\KafkaErrorConfig.java | Linha: 60 | Padrao: KafkaTemplate
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\config\KafkaErrorConfig.java | Linha: 61 | Padrao: KafkaTemplate
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\config\KafkaErrorConfig.java | Linha: 67 | Padrao: KafkaTemplate
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\config\KafkaErrorConfig.java | Linha: 70 | Padrao: KafkaTemplate
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\consumer\DocumentoEnviadoConsumer.java | Linha: 4 | Padrao: DocumentoEnviadoEvent
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\consumer\DocumentoEnviadoConsumer.java | Linha: 5 | Padrao: DocumentoProcessorService
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\consumer\DocumentoEnviadoConsumer.java | Linha: 14 | Padrao: DocumentoProcessorService
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\consumer\DocumentoEnviadoConsumer.java | Linha: 18 | Padrao: DocumentoProcessorService
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\consumer\DocumentoEnviadoConsumer.java | Linha: 20 | Padrao: DocumentoProcessorService
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\consumer\DocumentoEnviadoConsumer.java | Linha: 23 | Padrao: @KafkaListener
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\consumer\DocumentoEnviadoConsumer.java | Linha: 29 | Padrao: DocumentoEnviadoEvent
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\consumer\DocumentoEnviadoConsumer.java | Linha: 30 | Padrao: DocumentoEnviadoEvent
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\consumer\DocumentoEnviadoConsumer.java | Linha: 34 | Padrao: DocumentoProcessorService
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\event\DocumentoEnviadoEvent.java | Linha: 6 | Padrao: DocumentoEnviadoEvent
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\service\DocumentoProcessorService.java | Linha: 3 | Padrao: DocumentoEnviadoEvent
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\service\DocumentoProcessorService.java | Linha: 17 | Padrao: DocumentoProcessorService
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\service\DocumentoProcessorService.java | Linha: 21 | Padrao: DocumentoProcessorService
+Arquivo: services\document-processor\src\main\java\com\treinamentoclinico\documentprocessor\service\DocumentoProcessorService.java | Linha: 27 | Padrao: DocumentoEnviadoEvent
+Arquivo: services\document-processor\src\test\java\com\treinamentoclinico\documentprocessor\DocumentProcessorApplicationTests.java | Linha: 9 | Padrao: @Test
+
+========== 4. RAG E RECUPERACAO ==========
+
+### Implementacao RAG
+Arquivo: lib\conhecimento\busca.ts | Linha: 12 | Padrao: embedding
+Arquivo: lib\kafka\producer.ts | Linha: 5 | Padrao: documentId
+Arquivo: lib\kafka\producer.ts | Linha: 6 | Padrao: tenantId
+Arquivo: lib\kafka\producer.ts | Linha: 70 | Padrao: documentId
+
+========== 5. TERRAFORM E AWS ==========
+
+### Recursos e permissoes Terraform
+Arquivo: infrastructure\terraform\iam.tf | Linha: 7 | Padrao: data\s+"aws_
+Arquivo: infrastructure\terraform\iam.tf | Linha: 15 | Padrao: s3:
+Arquivo: infrastructure\terraform\iam.tf | Linha: 26 | Padrao: s3:
+Arquivo: infrastructure\terraform\iam.tf | Linha: 41 | Padrao: s3:
+Arquivo: infrastructure\terraform\iam.tf | Linha: 42 | Padrao: s3:
+Arquivo: infrastructure\terraform\iam.tf | Linha: 57 | Padrao: resource\s+"aws_
+Arquivo: infrastructure\terraform\iam.tf | Linha: 73 | Padrao: data\s+"aws_
+Arquivo: infrastructure\terraform\iam.tf | Linha: 87 | Padrao: ecs-tasks.amazonaws.com
+Arquivo: infrastructure\terraform\iam.tf | Linha: 98 | Padrao: resource\s+"aws_
+Arquivo: infrastructure\terraform\iam.tf | Linha: 112 | Padrao: resource\s+"aws_
+Arquivo: infrastructure\terraform\main.tf | Linha: 1 | Padrao: resource\s+"aws_
+Arquivo: infrastructure\terraform\main.tf | Linha: 4 | Padrao: force_destroy
+Arquivo: infrastructure\terraform\main.tf | Linha: 11 | Padrao: resource\s+"aws_
+Arquivo: infrastructure\terraform\main.tf | Linha: 14 | Padrao: block_public
+Arquivo: infrastructure\terraform\main.tf | Linha: 15 | Padrao: block_public
+Arquivo: infrastructure\terraform\main.tf | Linha: 20 | Padrao: resource\s+"aws_
+Arquivo: infrastructure\terraform\main.tf | Linha: 25 | Padrao: sse_algorithm
+Arquivo: infrastructure\terraform\main.tf | Linha: 30 | Padrao: resource\s+"aws_
+Arquivo: infrastructure\terraform\main.tf | Linha: 33 | Padrao: versioning_configuration
+
+========== 6. SEGURANCA ==========
+Arquivos sensiveis rastreados pelo Git:
+
+Possiveis atribuicoes de segredos no codigo:
+Somente caminhos e numeros de linha serao exibidos; valores nunca serao impressos.
+Nenhuma atribuicao literal suspeita identificada por este padrao.
+
+========== 7. GIT E DEPENDENCIAS ==========
+Estado do Git:
+ M .gitignore
+ M app/login/page.tsx
+ M components/chat.tsx
+ M docker-compose.yml
+ M lib/conhecimento/busca.ts
+ M package-lock.json
+ M package.json
+ M services/document-processor/pom.xml
+ M services/document-processor/src/main/java/com/treinamentoclinico/documentprocessor/service/DocumentoProcessorService.java
+ M services/document-processor/src/main/resources/application.properties
+?? data/documentos/alfa/doc-teste-001.pdf
+?? infrastructure/README.md
+?? infrastructure/terraform/.terraform.lock.hcl
+?? infrastructure/terraform/iam.tf
+?? infrastructure/terraform/main.tf
+?? infrastructure/terraform/outputs.tf
+?? infrastructure/terraform/providers.tf
+?? infrastructure/terraform/teste-s3.txt
+?? infrastructure/terraform/variables.tf
+?? lib/kafka/producer.ts
+?? scripts/gerar_pdf_teste.py
+?? services/document-processor/src/main/java/com/treinamentoclinico/documentprocessor/config/KafkaErrorConfig.java
+
+Versoes das ferramentas:
+Node: v26.13.0
+NPM: 11.20.0
+Java: openjdk version "21.0.13.1" 2026-11-17 LTS
+Java: OpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)
+Java: OpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)
+Maven: Apache Maven 3.10.3 (4234abdc589185140e07bdddc1df8641e20288df)
+Terraform: Terraform v1.17.3
+Docker: Docker version 29.10.1, build c48360f
+
+========== 8. ARQUIVOS DE CONFIGURACAO ==========
+OK: package.json (730 bytes)
+OK: docker-compose.yml (1924 bytes)
+OK: .gitignore (814 bytes)
+OK: infrastructure/README.md (2947 bytes)
+OK: services/document-processor/pom.xml (2809 bytes)
+OK: services/document-processor/src/main/resources/application.properties (846 bytes)
+
+========== FIM DA AUDITORIA ==========
+Auditoria estatica. Ocorrencias precisam de analise manual.
+Nenhum terraform apply, deploy, commit ou alteracao AWS foi executado.

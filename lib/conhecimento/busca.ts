@@ -42,7 +42,7 @@ export function buscarTrechos(trechos: Trecho[], pergunta: string, k = 5): Achad
     return { trecho: d.t, pontos, casadas };
   });
 
-  const minimo = consulta.length === 1 ? 1 : 2;
+  const minimo = consulta.length === 1 ? 1 : 2; //Agora a prioridade será:1. Pontuação BM25. 2. Quantidade de palavras correspondentes, em caso de empate.
   return achados
     .filter((a) => a.casadas >= minimo)
     .sort((x, y) => y.pontos - x.pontos || y.casadas - x.casadas)

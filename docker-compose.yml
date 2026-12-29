@@ -1,15 +1,54 @@
-# Keycloak local para desenvolvimento (NÃO use esta configuração em produção).
-# Subir:     docker compose up -d
-# Ver log:   docker compose logs -f keycloak
-# Apagar tudo e recomeçar do zero:   docker compose down
-services:
-  keycloak:
-    image: quay.io/keycloak/keycloak:26.8.1
-    command: start-dev --import-realm
+﻿services:
+  # ==========================================================
+  # APACHE KAFKA
+  # ==========================================================
+  kafka:
+    image: apache/kafka:4.1.1
+    container_name: treinamento-clinico-kafka
     environment:
-      KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
     ports:
-      - "8080:8080"
+      - "9092:9092"
     volumes:
-      - ./keycloak/realm-treinamento.json:/opt/keycloak/data/import/realm-treinamento.json:ro
+      - kafka_data:/var/lib/kafka/data
+    restart: unless-stopped
+
+  # ==========================================================
+  # POSTGRESQL
+  # Banco relacional principal da plataforma.
+  # ==========================================================
+  postgres:
+    image: postgres:18
+    container_name: treinamento-clinico-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB não definida}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER não definida}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD não definida}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+# ==========================================================
+# VOLUMES PERSISTENTES
+# ==========================================================
+volumes:
+  kafka_data:
+  postgres_data:

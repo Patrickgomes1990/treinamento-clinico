@@ -5,6 +5,7 @@ import { companies, users } from "@/data/mock-db";
 import { signInAs } from "@/lib/auth/actions";
 import { auth, homeFor, modoOidc } from "@/lib/auth/session";
 import type { Role } from "@/lib/auth/types";
+import { connection } from "next/server";
 
 const papel: Record<Role, string> = {
   aluno: "Aluno",
@@ -61,6 +62,7 @@ async function LoginContent({
 }: {
   searchParams: Promise<{ erro?: string }>;
 }) {
+  await connection();
   const atual = await auth.currentUser();
 
   if (atual) redirect(homeFor(atual.role));

@@ -1,0 +1,68 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" modified="2026-12-29T00:00:00.000Z" agent="ChatGPT" version="24.7.17" type="device">
+  <diagram id="d5bed1d492e4" name="01 - Arquitetura geral">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1700" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="CLINICAL TRAINING PLATFORM&lt;br&gt;&lt;b&gt;High-level system architecture&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0F172A;strokeColor=#0F172A;fontColor=#FFFFFF;fontSize=16;fontStyle=0;spacing=10;" vertex="1" parent="1">
+          <mxGeometry x="420" y="30" width="760" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="actor" value="Healthcare professional" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#EFF6FF;strokeColor=#3B82F6;fontColor=#0F172A;fontSize=16;fontStyle=0;spacing=10;" vertex="1" parent="1">
+          <mxGeometry x="70" y="390" width="190" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="browser" value="Web browser&lt;br&gt;&lt;b&gt;Learning interface&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#DBEAFE;strokeColor=#2563EB;fontColor=#0F172A;fontSize=16;fontStyle=0;spacing=10;" vertex="1" parent="1">
+          <mxGeometry x="330" y="390" width="220" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="next" value="&lt;b&gt;Next.js application&lt;/b&gt;&lt;br&gt;React 19 · TypeScript&lt;br&gt;UI and application logic" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#E0F2FE;strokeColor=#0284C7;fontColor=#0F172A;fontSize=16;fontStyle=0;spacing=10;" vertex="1" parent="1">
+          <mxGeometry x="650" y="360" width="290" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="auth" value="&lt;b&gt;Identity provider&lt;/b&gt;&lt;br&gt;Keycloak 26&lt;br&gt;OpenID Connect (OIDC)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#F3E8FF;strokeColor=#9333EA;fontColor=#0F172A;fontSize=16;fontStyle=0;spacing=10;" vertex="1" parent="1">
+          <mxGeometry x="1080" y="170" width="300" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="tutor" value="&lt;b&gt;Tutor mode selection&lt;/b&gt;&lt;br&gt;TUTOR_MODO configuration" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#FEF3C7;strokeColor=#D97706;fontColor=#0F172A;fontSize=16;fontStyle=0;spacing=10;" vertex="1" parent="1">
+          <mxGeometry x="1080" y="410" width="300" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="claude" value="&lt;b&gt;Anthropic Claude API&lt;/b&gt;&lt;br&gt;External LLM provider" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#FCE7F3;strokeColor=#DB2777;fontColor=#0F172A;fontSize=16;fontStyle=0;spacing=10;" vertex="1" parent="1">
+          <mxGeometry x="1410" y="330" width="170" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="materials" value="&lt;b&gt;Clinical training content&lt;/b&gt;&lt;br&gt;Material-based assistance" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#DCFCE7;strokeColor=#16A34A;fontColor=#0F172A;fontSize=16;fontStyle=0;spacing=10;" vertex="1" parent="1">
+          <mxGeometry x="1410" y="540" width="170" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="governance" value="&lt;b&gt;AI configuration &amp;amp; usage limits&lt;/b&gt;&lt;br&gt;API key · model · max tokens&lt;br&gt;Daily / monthly limit settings" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#FFF7ED;strokeColor=#EA580C;fontColor=#0F172A;fontSize=16;fontStyle=0;spacing=10;" vertex="1" parent="1">
+          <mxGeometry x="650" y="640" width="360" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="infra" value="&lt;b&gt;Local development infrastructure&lt;/b&gt;&lt;br&gt;Docker Compose → Keycloak container&lt;br&gt;Realm import configuration" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#F1F5F9;strokeColor=#64748B;fontColor=#0F172A;fontSize=16;fontStyle=0;spacing=10;" vertex="1" parent="1">
+          <mxGeometry x="1080" y="740" width="380" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="note" value="&lt;b&gt;Scope note&lt;/b&gt;&lt;br&gt;Diagram reflects repository configuration currently verified.&lt;br&gt;It intentionally does not assume a database, vector store, RAG pipeline, or agent framework." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#94A3B8;fontColor=#334155;fontSize=16;fontStyle=0;spacing=10;" vertex="1" parent="1">
+          <mxGeometry x="70" y="790" width="850" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="User interaction" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#64748B;strokeWidth=2;fontColor=#334155;fontSize=13;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="actor" target="browser">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="HTTPS / application requests" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#64748B;strokeWidth=2;fontColor=#334155;fontSize=13;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="browser" target="next">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="OIDC sign-in / identity" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#9333EA;strokeWidth=2;fontColor=#334155;fontSize=13;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="next" target="auth">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="Tutor request" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#64748B;strokeWidth=2;fontColor=#334155;fontSize=13;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="next" target="tutor">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="Claude mode" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#D97706;strokeWidth=2;fontColor=#334155;fontSize=13;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="tutor" target="claude">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" value="Material mode" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#16A34A;strokeWidth=2;fontColor=#334155;fontSize=13;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="tutor" target="materials">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" value="Configuration" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#EA580C;strokeWidth=2;fontColor=#334155;fontSize=13;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="governance" target="tutor">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" value="Local development only" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#64748B;strokeWidth=2;fontColor=#334155;fontSize=13;labelBackgroundColor=#FFFFFF;dashed=1;dashPattern=6 4;" edge="1" parent="1" source="infra" target="auth">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

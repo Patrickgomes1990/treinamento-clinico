@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { abrirModulo, enviarProva, perguntarAoMaterial } from "@/lib/training/actions";
 import type { ItemTrilha, ModuloPublico, Resultado } from "@/lib/training/types";
 import {
@@ -50,8 +57,20 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
   const [ouvindo, setOuvindo] = useState(false);
   const [falandoVoz, setFalandoVoz] = useState(false);
   const [pensando, setPensando] = useState(false);
-  const [suporte, setSuporte] = useState({ voz: false, mic: false });
+  const suporteBits = useSyncExternalStore(
+    () => () => {},
+    () =>
+      (vozSuportada() ? 1 : 0) |
+      (reconhecimentoSuportado() ? 2 : 0),
+    () => 0
+  );
 
+  const suporte = {
+    voz: (suporteBits & 1) !== 0,
+    mic: (suporteBits & 2) !== 0,
+  };
+
+const vozAtiva = vozOn && suporte.voz;
   const trilha = useRef<ItemTrilha[]>(trilhaInicial);
   const execucao = useRef(0); // muda ao reiniciar: interrompe falas em andamento
   const iniciou = useRef(false);
@@ -428,48 +447,76 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
     avisar("O envio de anexos ainda não está disponível nesta versão de demonstração.");
   }
 
-  // Detecta o que o navegador oferece (só no cliente, para não divergir do HTML do servidor).
+  // Inicializa a tutora e controla o ciclo de vida da voz no navegador.
   useEffect(() => {
     window.clearTimeout(paradaPendente.current);
-    setSuporte({ voz: vozSuportada(), mic: reconhecimentoSuportado() });
-    if (vozSuportada()) window.speechSynthesis.getVoices(); // dispara o carregamento da lista de vozes
+
+    let cancelado = false;
+    let timerInicio: number | undefined;
+    let timerAviso: number | undefined;
+
+    const iniciarAdiado = () => {
+      if (cancelado || iniciou.current) return;
+
+      timerInicio = window.setTimeout(() => {
+        if (cancelado || iniciou.current) return;
+
+        iniciou.current = true;
+        iniciar();
+      }, 0);
+    };
+
+    // Sem suporte à síntese de voz: continua no modo texto.
+    if (!vozSuportada()) {
+      vozRef.current = false;
+      iniciarAdiado();
+    } else if (ativacaoDoUsuario()) {
+      // O navegador já registrou uma interação do usuário.
+      iniciarAdiado();
+    } else {
+      // Aguarda a primeira interação para liberar o áudio.
+      timerAviso = window.setTimeout(() => {
+        if (!cancelado) setAguardandoToque(true);
+      }, 0);
+
+      const comecar = () => {
+        if (cancelado) return;
+
+        if (timerAviso !== undefined) {
+          window.clearTimeout(timerAviso);
+        }
+
+        window.removeEventListener("pointerdown", comecar);
+        window.removeEventListener("keydown", comecar);
+
+        setAguardandoToque(false);
+        iniciarAdiado();
+      };
+
+      window.addEventListener("pointerdown", comecar, { once: true });
+      window.addEventListener("keydown", comecar, { once: true });
+    }
+
     return () => {
-      // Em desenvolvimento o React desmonta e remonta o componente de propósito. Só paramos
-      // a voz se ele NÃO voltar logo em seguida (saída real da página).
+      cancelado = true;
+
+      if (timerInicio !== undefined) {
+        window.clearTimeout(timerInicio);
+      }
+
+      if (timerAviso !== undefined) {
+        window.clearTimeout(timerAviso);
+      }
+
+      // Evita interromper a voz durante a remontagem do Strict Mode.
       paradaPendente.current = window.setTimeout(() => {
         pararFala();
         reconhecedor.current?.abort();
       }, 150);
     };
-  }, []);
-
-  useEffect(() => {
-    if (iniciou.current) return;
-    iniciou.current = true;
-
-    // Sem voz no navegador: segue só com texto.
-    if (!vozSuportada()) {
-      vozRef.current = false;
-      setVozOn(false);
-      iniciar();
-      return;
-    }
-    // Já houve clique nesta página (ex.: no login): o navegador permite falar sozinho.
-    if (ativacaoDoUsuario()) {
-      iniciar();
-      return;
-    }
-    // Página aberta direto ou recarregada: o navegador só libera o áudio após um toque.
-    setAguardandoToque(true);
-    const comecar = () => {
-      setAguardandoToque(false);
-      iniciar();
-    };
-    window.addEventListener("pointerdown", comecar, { once: true });
-    window.addEventListener("keydown", comecar, { once: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
+  
   // Os callbacks do microfone sempre chamam a versão mais recente destas funções.
   useEffect(() => {
     etapaRef.current = etapa;
@@ -489,15 +536,15 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
         <button
           type="button"
           onClick={alternarVoz}
-          aria-pressed={vozOn}
-          aria-label={vozOn ? "Voz ligada. Toque para desligar" : "Voz desligada. Toque para ligar"}
+          aria-pressed={vozAtiva}
+          aria-label={vozAtiva ? "Voz ligada. Toque para desligar" : "Voz desligada. Toque para ligar"}
           className="rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-4"
         >
           <div
             aria-hidden="true"
             className={`size-24 rounded-full shadow-[0_8px_30px_rgba(91,124,240,0.35)] transition ${
               etapa.nome === "falando" || falandoVoz ? "animate-pulse" : ""
-            } ${vozOn ? "" : "opacity-50 grayscale"}`}
+            } ${vozAtiva ? "" : "opacity-50 grayscale"}`}
             style={{
               background:
                 "radial-gradient(ellipse at 50% 0%, #5b7cf0 0%, #7f98f4 40%, #b9c6fa 75%, #d3dbfc 100%)",
@@ -505,7 +552,7 @@ export default function Chat({ nome, trilhaInicial }: { nome: string; trilhaInic
           />
         </button>
         <p className="mt-2 text-xs text-neutral-500">
-          {vozOn ? "Voz ligada" : "Voz desligada"} (toque na esfera para {vozOn ? "desligar" : "ligar"})
+          {vozAtiva ? "Voz ligada" : "Voz desligada"} (toque na esfera para {vozAtiva ? "desligar" : "ligar"})
         </p>
       </header>
 

@@ -43,7 +43,27 @@ next-env.d.ts
 # banco de dados local
 /data/app.db*
 
-# banco de dados local
-/data/app.db*
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
 
 treinamento-clinico.zip
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+docker-compose.yml.bak
+
+/infrastructure/terraform/downloads/
